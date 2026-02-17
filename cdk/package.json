@@ -42,6 +42,9 @@
       "aws-patterns-domain-redirect": [
         "./dist/aws-patterns-domain-redirect/index.d.ts"
       ],
+      "aws-patterns-qwik": [
+        "./dist/aws-patterns-qwik/index.d.ts"
+      ],
       "aws-patterns-website": [
         "./dist/aws-patterns-website/index.d.ts"
       ],
@@ -193,6 +196,10 @@
     "./aws-patterns-domain-redirect": {
       "types": "./dist/aws-patterns-domain-redirect/index.d.ts",
       "default": "./dist/aws-patterns-domain-redirect/index.js"
+    },
+    "./aws-patterns-qwik": {
+      "types": "./dist/aws-patterns-qwik/index.d.ts",
+      "default": "./dist/aws-patterns-qwik/index.js"
     },
     "./aws-patterns-website": {
       "types": "./dist/aws-patterns-website/index.d.ts",
