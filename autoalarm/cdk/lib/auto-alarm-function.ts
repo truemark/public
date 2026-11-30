@@ -31,24 +31,33 @@ export const ERROR_LOG_PATTERN = '%ERROR|\\x22level\\x22:[56]0%';
 /**
  * Builds the name shared by a function's log group and its log metric.
  *
+ * The account and region are part of the name because log groups are copied
+ * into a central logging account under their own names. A name that is the
+ * same in every account already exists there, as the copy, when this stack is
+ * deployed to the central account itself, and CloudFormation cannot create a
+ * log group that exists. They are written out, not hashed, so the name still
+ * says where a copied group came from and works for a stack with no fixed
+ * environment.
+ *
  * The hash covers the function's own construct path. truemark-cdk-lib's
  * default takes the first 8 characters of the parent's unique id, which is
  * the start of the path and not its hash, so two functions with the same id
  * under different parents get the same name and the second fails to deploy.
  *
  * The name is not truncated: a log group name may be 512 characters, and
- * cutting it could remove the hash that makes it unique.
+ * cutting it could remove the parts that make it unique.
  *
  * @param scope The parent scope of the function.
  * @param id The construct id of the function.
  */
 export function functionLogName(scope: Construct, id: string): string {
+  const stack = Stack.of(scope);
   const hash = createHash('sha256')
     .update(`${scope.node.path}/${id}`)
     .digest('hex')
     .slice(0, 8)
     .toUpperCase();
-  return `${Stack.of(scope).stackName}-${id}-${hash}`;
+  return `${stack.stackName}-${id}-${stack.account}-${stack.region}-${hash}`;
 }
 
 /**

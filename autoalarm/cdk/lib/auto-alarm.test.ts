@@ -225,6 +225,23 @@ describe('AutoAlarm stack', () => {
   });
 });
 
+/**
+ * The test stack has no fixed environment, so a name that includes the account
+ * and region is an Fn::Join over references. This renders it as one string,
+ * with each reference written as <AWS::AccountId> or <AWS::Region>.
+ */
+function renderName(value: unknown): string {
+  if (typeof value === 'string') return value;
+  const join = (value as {'Fn::Join': [string, unknown[]]})['Fn::Join'];
+  return join[1]
+    .map((part) =>
+      typeof part === 'string' ? part : `<${(part as {Ref: string}).Ref}>`,
+    )
+    .join(join[0]);
+}
+
+const ENVIRONMENT = '<AWS::AccountId>-<AWS::Region>';
+
 describe('AutoAlarm handler function logs', () => {
   const FUNCTION_IDS = [
     'mainFunction',
@@ -234,16 +251,16 @@ describe('AutoAlarm handler function logs', () => {
     'ReAlarmTagEventFunction',
   ];
 
-  test('each function logs to its own log group with a hashed name', () => {
+  test('each function logs to its own log group, named for the account, region and function', () => {
     const names = Object.values(
       template.findResources('AWS::Logs::LogGroup'),
-    ).map((logGroup) => logGroup.Properties?.LogGroupName as string);
+    ).map((logGroup) => renderName(logGroup.Properties?.LogGroupName));
     expect(names.length).toBe(FUNCTION_IDS.length);
     expect(new Set(names).size).toBe(names.length);
     for (const id of FUNCTION_IDS) {
       // The role policies only allow writes under /aws/lambda/.
       const pattern = new RegExp(
-        `^/aws/lambda/AutoAlarmTest-${id}-[0-9A-F]{8}$`,
+        `^/aws/lambda/AutoAlarmTest-${id}-${ENVIRONMENT}-[0-9A-F]{8}$`,
       );
       expect(names.filter((name) => pattern.test(name))).toHaveLength(1);
     }
@@ -264,12 +281,16 @@ describe('AutoAlarm handler function logs', () => {
         '%ERROR|\\x22level\\x22:[56]0%',
       );
       expect(filter.Properties.MetricTransformations).toHaveLength(1);
-      metricNames.push(filter.Properties.MetricTransformations[0].MetricName);
+      metricNames.push(
+        renderName(filter.Properties.MetricTransformations[0].MetricName),
+      );
     }
     expect(new Set(metricNames).size).toBe(metricNames.length);
     for (const metricName of metricNames) {
       expect(metricName).toMatch(
-        /^AutoAlarmTest-[A-Za-z]+-[0-9A-F]{8}-CriticalLogCount$/,
+        new RegExp(
+          `^AutoAlarmTest-[A-Za-z]+-${ENVIRONMENT}-[0-9A-F]{8}-CriticalLogCount$`,
+        ),
       );
     }
   });
@@ -277,12 +298,15 @@ describe('AutoAlarm handler function logs', () => {
   test('each log alarm watches the metric of exactly one function', () => {
     const filterMetrics = Object.values(
       template.findResources('AWS::Logs::MetricFilter'),
-    ).map((filter) => filter.Properties.MetricTransformations[0].MetricName);
+    ).map((filter) =>
+      renderName(filter.Properties.MetricTransformations[0].MetricName),
+    );
     const alarmMetrics = Object.values(
       template.findResources('AWS::CloudWatch::Alarm'),
     )
-      .map((alarm) => alarm.Properties?.MetricName as string | undefined)
-      .filter((metricName) => metricName?.endsWith('CriticalLogCount'));
+      .filter((alarm) => alarm.Properties?.MetricName !== undefined)
+      .map((alarm) => renderName(alarm.Properties.MetricName))
+      .filter((metricName) => metricName.endsWith('CriticalLogCount'));
     expect(alarmMetrics.sort()).toEqual(filterMetrics.sort());
     // No alarm may be left on the metric that every truemark-cdk-lib function
     // in the account shares.

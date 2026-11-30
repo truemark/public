@@ -3,24 +3,54 @@ import {App, Stack} from 'aws-cdk-lib';
 import {Construct} from 'constructs';
 import {ERROR_LOG_PATTERN, functionLogName} from './auto-alarm-function';
 
+const ENV = {account: '111111111111', region: 'us-west-2'};
+
 describe('functionLogName', () => {
+  test('names the stack, function, account and region, then a hash', () => {
+    const stack = new Stack(new App(), 'Test', {env: ENV});
+    expect(functionLogName(stack, 'Handler')).toMatch(
+      /^Test-Handler-111111111111-us-west-2-[0-9A-F]{8}$/,
+    );
+  });
+
   test('differs for the same function id under different parents', () => {
-    const stack = new Stack(new App(), 'Test');
+    const stack = new Stack(new App(), 'Test', {env: ENV});
     const first = functionLogName(new Construct(stack, 'First'), 'Handler');
     const second = functionLogName(new Construct(stack, 'Second'), 'Handler');
-    expect(first).toMatch(/^Test-Handler-[0-9A-F]{8}$/);
-    expect(second).toMatch(/^Test-Handler-[0-9A-F]{8}$/);
     expect(first).not.toBe(second);
   });
 
+  // Log groups are copied into a central account under their own names, so
+  // the same stack in two accounts or regions must not share a name.
+  test.each([
+    ['account', {account: '222222222222', region: ENV.region}],
+    ['region', {account: ENV.account, region: 'us-east-1'}],
+  ])('differs for the same stack in another %s', (_name, env) => {
+    const here = functionLogName(
+      new Stack(new App(), 'Test', {env: ENV}),
+      'Handler',
+    );
+    const there = functionLogName(
+      new Stack(new App(), 'Test', {env}),
+      'Handler',
+    );
+    expect(here).not.toBe(there);
+  });
+
   test('is stable across synths', () => {
-    const name = () => functionLogName(new Stack(new App(), 'Test'), 'Handler');
+    const name = () =>
+      functionLogName(new Stack(new App(), 'Test', {env: ENV}), 'Handler');
     expect(name()).toBe(name());
   });
 
   test('keeps the hash when the stack name is long', () => {
-    const stack = new Stack(new App(), 'Test', {stackName: 'A'.repeat(128)});
-    expect(functionLogName(stack, 'Handler')).toMatch(/-Handler-[0-9A-F]{8}$/);
+    const stack = new Stack(new App(), 'Test', {
+      env: ENV,
+      stackName: 'A'.repeat(128),
+    });
+    expect(functionLogName(stack, 'Handler')).toMatch(
+      /-Handler-.*-[0-9A-F]{8}$/,
+    );
   });
 });
 
