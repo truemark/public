@@ -59,6 +59,26 @@ describe('events AutoAlarm cannot act on', () => {
     ).resolves.toBeUndefined();
   });
 
+  // Seen from a log centralization service role that was denied creating a
+  // destination log group: the event keeps its requestParameters.
+  test('a failed CreateLogGroup call is skipped', async () => {
+    const event = record({
+      source: 'aws.logs',
+      region: 'us-west-2',
+      account: ACCOUNT_ID,
+      detail: {
+        eventName: 'CreateLogGroup',
+        errorCode: 'AccessDenied',
+        requestParameters: {logGroupName: 'network-flow-logs'},
+        responseElements: null,
+      },
+    });
+
+    await expect(
+      parseLogGroupEventAndCreateAlarms(event),
+    ).resolves.toBeUndefined();
+  });
+
   test('a tag event for a Logs resource that is not a log group is skipped', async () => {
     const event = record({
       source: 'aws.logs',

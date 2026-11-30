@@ -155,6 +155,19 @@ export async function parseLogGroupEventAndCreateAlarms(
     return;
   }
 
+  // A failed call (AccessDenied, etc.) created, tagged or deleted nothing. It
+  // can still carry requestParameters, and looking its log group up then
+  // fails the record and retries it into the failed queue.
+  if (detail.errorCode) {
+    log
+      .info()
+      .str('function', 'parseLogGroupEventAndCreateAlarms')
+      .str('eventName', eventName)
+      .str('errorCode', detail.errorCode)
+      .msg('Skipping failed Logs API call');
+    return;
+  }
+
   if (logGroupInfo) {
     arn = logGroupInfo.arn;
     resourceName = logGroupInfo.resourceName;
@@ -167,8 +180,8 @@ export async function parseLogGroupEventAndCreateAlarms(
       .str('eventName', eventName)
       .msg('No ARN in event body; falling back to requestParameters');
 
-    // Failed API calls (e.g. AccessDenied) always have null requestParameters.
-    // Nothing to process — skip quietly.
+    // With no requestParameters there is no log group to act on — skip
+    // quietly.
     if (!body.detail.requestParameters) {
       log
         .debug()
