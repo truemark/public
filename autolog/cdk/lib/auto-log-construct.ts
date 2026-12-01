@@ -23,7 +23,16 @@ export class AutoLogConstruct extends Construct {
     deliveryStreamRole.addToPolicy(
       new PolicyStatement({
         effect: Effect.ALLOW,
-        actions: ['s3:PutObject'],
+        // Full action set Firehose requires for S3 delivery. See
+        // https://docs.aws.amazon.com/firehose/latest/dev/controlling-access.html#using-iam-s3
+        actions: [
+          's3:AbortMultipartUpload',
+          's3:GetBucketLocation',
+          's3:GetObject',
+          's3:ListBucket',
+          's3:ListBucketMultipartUploads',
+          's3:PutObject',
+        ],
         resources: ['*'],
       }),
     );
@@ -41,7 +50,7 @@ export class AutoLogConstruct extends Construct {
     deliveryStreamRole.addToPolicy(
       new PolicyStatement({
         effect: Effect.ALLOW,
-        actions: ['lambda:InvokeFunction'],
+        actions: ['lambda:InvokeFunction', 'lambda:GetFunctionConfiguration'],
         resources: [
           `arn:aws:lambda:${Stack.of(this).region}:${Stack.of(this).account}:function:AutoLog-*`,
         ],
