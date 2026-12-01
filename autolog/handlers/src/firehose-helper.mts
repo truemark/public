@@ -1,4 +1,5 @@
 import * as logging from '@nr1e/logging';
+import {createHash} from 'node:crypto';
 import {
   CreateDeliveryStreamCommand,
   DeliveryStreamStatus,
@@ -19,6 +20,76 @@ const logClient = new CloudWatchLogsClient({});
 export interface DeliveryStreamDetails {
   readonly arn: string;
   readonly status: DeliveryStreamStatus;
+  readonly bucketArn?: string;
+  readonly prefix?: string;
+}
+
+// Firehose limits delivery stream names to 64 characters of [a-zA-Z0-9_.-]
+const MAX_NAME_LENGTH = 64;
+const NAME_PREFIX = 'AutoLog-';
+const HASH_LENGTH = 8;
+
+/**
+ * Name used by earlier releases. It is ambiguous, "foo-bar/baz" and
+ * "foo/bar-baz" both map to "AutoLog-foo-bar-baz", and it is not bounded.
+ */
+export function legacyDeliveryStreamName(
+  bucketName: string,
+  indexName: string,
+): string {
+  return `${NAME_PREFIX}${bucketName}-${indexName}`;
+}
+
+/**
+ * Collision resistant, length bounded name for a destination. The readable
+ * part is kept for operators and the hash of the unambiguous "bucket/index"
+ * pair is what makes the name unique.
+ */
+export function deliveryStreamName(
+  bucketName: string,
+  indexName: string,
+): string {
+  const hash = createHash('sha256')
+    .update(`${bucketName}/${indexName}`)
+    .digest('hex')
+    .slice(0, HASH_LENGTH);
+  const readable = `${bucketName}-${indexName}`
+    .replace(/[^a-zA-Z0-9_.-]/g, '_')
+    .slice(0, MAX_NAME_LENGTH - NAME_PREFIX.length - HASH_LENGTH - 1);
+  return `${NAME_PREFIX}${readable}-${hash}`;
+}
+
+export function bucketArn(bucketName: string): string {
+  return `arn:aws:s3:::${bucketName}`;
+}
+
+export async function deliveryStreamPrefix(indexName: string): Promise<string> {
+  return `autolog/${indexName}/${await getAccountId()}/${
+    process.env['AWS_REGION']
+  }/`;
+}
+
+/**
+ * Returns the delivery stream name to use for a destination. A stream created
+ * under the legacy name is reused only if it really delivers to this
+ * destination, otherwise the collision resistant name is used.
+ */
+export async function resolveDeliveryStreamName(
+  bucketName: string,
+  indexName: string,
+): Promise<string> {
+  const legacyName = legacyDeliveryStreamName(bucketName, indexName);
+  if (/^[a-zA-Z0-9_.-]{1,64}$/.test(legacyName)) {
+    const legacy = await getDeliveryStream(legacyName);
+    if (
+      legacy !== null &&
+      legacy.bucketArn === bucketArn(bucketName) &&
+      legacy.prefix === (await deliveryStreamPrefix(indexName))
+    ) {
+      return legacyName;
+    }
+  }
+  return deliveryStreamName(bucketName, indexName);
 }
 
 export async function getDeliveryStream(
@@ -31,9 +102,14 @@ export async function getDeliveryStream(
       }),
     );
     if (response.DeliveryStreamDescription !== undefined) {
+      const s3 =
+        response.DeliveryStreamDescription.Destinations?.[0]
+          ?.ExtendedS3DestinationDescription;
       const details: DeliveryStreamDetails = {
         arn: response.DeliveryStreamDescription.DeliveryStreamARN!,
         status: response.DeliveryStreamDescription.DeliveryStreamStatus!,
+        bucketArn: s3?.BucketARN,
+        prefix: s3?.Prefix,
       };
       log
         .trace()
@@ -110,10 +186,8 @@ export async function createDeliveryStream(
     DeliveryStreamType: 'DirectPut',
     ExtendedS3DestinationConfiguration: {
       RoleARN: props.roleArn,
-      BucketARN: `arn:aws:s3:::${props.bucketName}`,
-      Prefix: `autolog/${props.indexName}/${await getAccountId()}/${
-        process.env['AWS_REGION']
-      }/`,
+      BucketARN: bucketArn(props.bucketName),
+      Prefix: await deliveryStreamPrefix(props.indexName),
       BufferingHints: {
         SizeInMBs: 128,
         IntervalInSeconds: 60,
