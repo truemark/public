@@ -11,6 +11,7 @@ import {
 import {
   createDeliveryStream,
   getDeliveryStream,
+  resolveDeliveryStreamName,
   waitForDeliveryStreamActivation,
 } from './firehose-helper.mjs';
 import {Level} from '@nr1e/logging';
@@ -97,16 +98,28 @@ async function handleUpdateTagEvent(props: HandleUpdateTagEventProps) {
   }
   const bucketName = parts[0];
   const indexName = parts[1];
-  const name = `AutoLog-${bucketName}-${indexName}`;
+  const name = await resolveDeliveryStreamName(bucketName, indexName);
   let details = await getDeliveryStream(name);
   if (details === null) {
-    await createDeliveryStream({
-      name,
-      bucketName,
-      indexName,
-      roleArn: props.deliveryStreamRoleArn,
-      logGroupName: props.deliveryStreamLogGroupName,
-    });
+    try {
+      await createDeliveryStream({
+        name,
+        bucketName,
+        indexName,
+        roleArn: props.deliveryStreamRoleArn,
+        logGroupName: props.deliveryStreamLogGroupName,
+      });
+    } catch (e) {
+      // Another invocation created the stream between our describe and
+      // create calls. Fall through and wait for it to become active.
+      if ((e as Error).name !== 'ResourceInUseException') {
+        throw e;
+      }
+      log
+        .debug()
+        .str('name', name)
+        .msg('Delivery stream is being created by another invocation');
+    }
   }
   details = await waitForDeliveryStreamActivation(name);
   await createOrUpdateSubscriptionFilter({
@@ -139,6 +152,7 @@ export async function handler(event: unknown): Promise<void> {
 
   if (isTagEvent(event)) {
     log.trace().obj('event', event).msg('Received tag event');
+    const failed: string[] = [];
     for (const resource of event.resources) {
       try {
         const logGroupName = parseLogGroupName(resource);
@@ -161,7 +175,13 @@ export async function handler(event: unknown): Promise<void> {
           .err(e)
           .obj('event', event)
           .msg('Error occurred processing event');
+        failed.push(resource);
       }
+    }
+    // Fail the invocation after every resource has been attempted so Lambda's
+    // asynchronous retries can recover from transient errors.
+    if (failed.length > 0) {
+      throw new Error(`Failed to process resources: ${failed.join(', ')}`);
     }
   } else if (isLogGroupEvent(event)) {
     log.trace().obj('event', event).msg('Received log group event');
