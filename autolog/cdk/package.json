@@ -10,7 +10,7 @@
     "url": "git@github.com:truemark/public.git"
   },
   "bin": {
-    "autolog": "bin/autolog.js"
+    "autolog": "bin/auto-log.js"
   },
   "scripts": {
     "prebuild": "prettier --check . && eslint .",
