@@ -109,6 +109,7 @@ export class OcsfGlueTables extends Construct {
     columns: {name: string; type: string}[],
     stagingBucketName: string,
   ): void {
+    const location = `s3://${stagingBucketName}/ext/${tableName}/`;
     const table = new CfnTable(this, `Table-${tableName}`, {
       catalogId: accountId,
       databaseName: database.ref,
@@ -117,7 +118,7 @@ export class OcsfGlueTables extends Construct {
         partitionKeys: PARTITION_KEYS,
         storageDescriptor: {
           columns,
-          location: `s3://${stagingBucketName}/ext/${tableName}/`,
+          location,
           inputFormat: PARQUET_SERDE.inputFormat,
           outputFormat: PARQUET_SERDE.outputFormat,
           serdeInfo: {
@@ -125,6 +126,29 @@ export class OcsfGlueTables extends Construct {
           },
         },
         tableType: 'EXTERNAL_TABLE',
+        // Declaring PartitionKeys alone doesn't register any partitions —
+        // nothing in this pipeline runs a crawler or BatchCreatePartition,
+        // so without projection Athena would see zero rows even once
+        // Parquet objects exist. Partition projection computes candidate
+        // S3 locations from the query's own filters instead, needing no
+        // separate registration step. See
+        // https://docs.aws.amazon.com/athena/latest/ug/partition-projection-supported-types.html
+        parameters: {
+          'projection.enabled': 'true',
+          // This stack (and therefore every object its Firehose streams
+          // write) only ever lives in one region.
+          'projection.region.type': 'enum',
+          'projection.region.values': Stack.of(this).region,
+          // accountId values aren't a procedurally-generable range — the
+          // query must filter on an exact value (see README).
+          'projection.accountId.type': 'injected',
+          'projection.eventDay.type': 'date',
+          'projection.eventDay.format': 'yyyyMMdd',
+          // Mirrors the staging bucket's 30-day lifecycle expiration —
+          // older partitions wouldn't have any objects left anyway.
+          'projection.eventDay.range': 'NOW-30DAYS,NOW',
+          'storage.location.template': `${location}region=\${region}/accountId=\${accountId}/eventDay=\${eventDay}/`,
+        },
       },
     });
     table.addDependency(database);

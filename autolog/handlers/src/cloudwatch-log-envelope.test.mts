@@ -22,6 +22,18 @@ describe('isCloudWatchLogsEnvelope', () => {
   test('rejects a plain JSON payload', () => {
     expect(isCloudWatchLogsEnvelope({hello: 'world'})).toBe(false);
   });
+
+  test('rejects null without throwing (JSON.parse("null") succeeds)', () => {
+    expect(isCloudWatchLogsEnvelope(null)).toBe(false);
+  });
+
+  test('rejects a bare number without throwing (JSON.parse("42") succeeds)', () => {
+    expect(isCloudWatchLogsEnvelope(42)).toBe(false);
+  });
+
+  test('rejects a bare string without throwing', () => {
+    expect(isCloudWatchLogsEnvelope('not an envelope')).toBe(false);
+  });
 });
 
 describe('decodeFirehoseRecordPayload', () => {
