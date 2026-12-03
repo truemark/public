@@ -16,6 +16,7 @@
     "watch": "tsc -w",
     "test": "vitest run --coverage",
     "clean": "find ./src -type f \\( -name \"*.mjs\" -o -name \"*.js\" -o -name \"*.d.mts\" -o -name \"*.map\" \\) -exec rm -f {} \\;",
+    "reset": "pnpm run clean && rm -rf node_modules coverage",
     "fmt": "prettier --write ."
   },
   "dependencies": {
@@ -30,7 +31,7 @@
     "@types/aws-lambda": "catalog:",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "aws-sdk-client-mock": "^1.0.0",
+    "aws-sdk-client-mock": "^4.1.0",
     "source-map-support": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
