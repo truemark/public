@@ -1,1 +1,7 @@
 pnpm-lock.yaml
+
+# Changesets' own nested-list indentation disagrees with Prettier's
+# markdown formatter (2-space vs 4-space), so the "Snapshot version
+# packages" / "Release version packages" CI steps would always fail
+# prebuild otherwise.
+CHANGELOG.md
