@@ -1,0 +1,44 @@
+{
+  "name": "autolog-handlers",
+  "version": "0.2.7",
+  "private": true,
+  "description": "Lambda handlers for AutoLog.",
+  "homepage": "https://github.com/truemark/public/tree/main/autolog",
+  "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:truemark/public.git"
+  },
+  "main": "main-handler.js",
+  "scripts": {
+    "prebuild": "prettier --check . && eslint .",
+    "build": "tsc",
+    "watch": "tsc -w",
+    "test": "vitest run --coverage",
+    "clean": "find ./src -type f \\( -name \"*.mjs\" -o -name \"*.js\" -o -name \"*.d.mts\" -o -name \"*.map\" \\) -exec rm -f {} \\;",
+    "fmt": "prettier --write ."
+  },
+  "dependencies": {
+    "@aws-sdk/client-cloudwatch-logs": "catalog:",
+    "@aws-sdk/client-firehose": "catalog:",
+    "@aws-sdk/client-sts": "catalog:",
+    "@aws-sdk/util-arn-parser": "catalog:",
+    "@nr1e/logging": "catalog:"
+  },
+  "devDependencies": {
+    "@eslint/js": "catalog:",
+    "@types/aws-lambda": "catalog:",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "aws-sdk-client-mock": "^1.0.0",
+    "source-map-support": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:",
+    "vitest": "catalog:",
+    "prettier": "catalog:",
+    "eslint": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

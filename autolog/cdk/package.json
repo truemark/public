@@ -1,0 +1,45 @@
+{
+  "name": "autolog-cdk",
+  "version": "0.2.7",
+  "private": true,
+  "description": "AWS CDK app that deploys AutoLog, tag-driven CloudWatch log shipping automation.",
+  "homepage": "https://github.com/truemark/public/tree/main/autolog",
+  "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:truemark/public.git"
+  },
+  "bin": {
+    "autolog": "bin/autolog.js"
+  },
+  "scripts": {
+    "prebuild": "prettier --check . && eslint .",
+    "build": "tsc",
+    "watch": "tsc -w",
+    "test": "vitest run",
+    "clean": "rm -rf cdk.out && find ./bin ./lib -type f \\( -name \"*.js\" -o -name \"*.d.*\" -o -name \"*.map\" \\) -exec rm -f {} \\;",
+    "cdk": "cdk",
+    "fmt": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "catalog:",
+    "@types/node": "catalog:",
+    "autolog-handlers": "workspace:",
+    "aws-cdk": "catalog:",
+    "esbuild": "catalog:",
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "ts-node": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "catalog:",
+    "constructs": "catalog:",
+    "truemark-cdk-lib": "workspace:"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
