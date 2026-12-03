@@ -11,11 +11,17 @@ const PARQUET_SERDE = {
 };
 
 // Mirrors the partition layout Security Lake custom sources expect
-// (region=/accountId=/eventDay=), case preserved to match exactly.
+// (region=/accountId=/eventDay= in the actual S3 path, written that way by
+// Firehose's Prefix config). The partition *column names* here are
+// lowercase because Glue folds top-level column/partition names to
+// lowercase regardless of what case you declare (unlike nested struct
+// fields, which keep their case) — projection properties and the
+// storage.location.template below must reference these lowercase names to
+// actually bind, even though the literal S3 path segments stay mixed-case.
 const PARTITION_KEYS = [
   {name: 'region', type: 'string'},
-  {name: 'accountId', type: 'string'},
-  {name: 'eventDay', type: 'string'},
+  {name: 'accountid', type: 'string'},
+  {name: 'eventday', type: 'string'},
 ];
 
 const OCSF_BASE_COLUMNS = [
@@ -139,15 +145,18 @@ export class OcsfGlueTables extends Construct {
           // write) only ever lives in one region.
           'projection.region.type': 'enum',
           'projection.region.values': Stack.of(this).region,
-          // accountId values aren't a procedurally-generable range — the
+          // accountid values aren't a procedurally-generable range — the
           // query must filter on an exact value (see README).
-          'projection.accountId.type': 'injected',
-          'projection.eventDay.type': 'date',
-          'projection.eventDay.format': 'yyyyMMdd',
+          'projection.accountid.type': 'injected',
+          'projection.eventday.type': 'date',
+          'projection.eventday.format': 'yyyyMMdd',
           // Mirrors the staging bucket's 30-day lifecycle expiration —
           // older partitions wouldn't have any objects left anyway.
-          'projection.eventDay.range': 'NOW-30DAYS,NOW',
-          'storage.location.template': `${location}region=\${region}/accountId=\${accountId}/eventDay=\${eventDay}/`,
+          'projection.eventday.range': 'NOW-30DAYS,NOW',
+          // Placeholders are lowercase to match the folded column names
+          // above; the literal "accountId="/"eventDay=" path segments stay
+          // mixed-case to match what Firehose actually writes.
+          'storage.location.template': `${location}region=\${region}/accountId=\${accountid}/eventDay=\${eventday}/`,
         },
       },
     });
