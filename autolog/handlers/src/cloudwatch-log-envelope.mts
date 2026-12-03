@@ -22,6 +22,11 @@ export interface UnwrappedLogEvent extends CloudWatchLogEvent {
 export function isCloudWatchLogsEnvelope(
   parsed: unknown,
 ): parsed is CloudWatchLogsEnvelope {
+  // JSON.parse('null') and JSON.parse('42') both succeed, so this can't
+  // assume parsed is an object before checking its shape.
+  if (typeof parsed !== 'object' || parsed === null) {
+    return false;
+  }
   const candidate = parsed as Partial<CloudWatchLogsEnvelope>;
   return (
     typeof candidate.messageType === 'string' &&

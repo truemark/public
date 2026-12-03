@@ -125,7 +125,13 @@ optional OCSF attribute. See `handlers/src/ocsf/ocsf-mapper.mts`.
 
 5. **Query the Parquet data directly with Athena**, using the Glue database
    AutoLog manages (`autolog_security_lake`) and the table matching your
-   class (`application_lifecycle` / `api_activity`):
+   class (`application_lifecycle` / `api_activity`). These tables use
+   [partition projection](https://docs.aws.amazon.com/athena/latest/ug/partition-projection-supported-types.html)
+   rather than a crawler, so **`accountid` must always be filtered with an
+   exact `=` match** (its `injected` projection type requires this — the
+   query fails otherwise) — `eventday` is optional but, if filtered, needs
+   `yyyyMMdd` format within the last 30 days (matching the staging bucket's
+   lifecycle expiration):
     ```sql
     SELECT time, message, unmapped.log_group
     FROM autolog_security_lake.application_lifecycle

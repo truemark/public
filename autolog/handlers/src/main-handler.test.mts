@@ -158,4 +158,36 @@ describe('main-handler tag event branching', () => {
       firehoseHelper.createSecurityLakeDeliveryStream,
     ).not.toHaveBeenCalled();
   });
+
+  test('a dest failure does not prevent Security Lake reconciliation (independent error handling)', async () => {
+    cloudwatchHelper.getLogGroupTags.mockResolvedValue({
+      dest: 'my-bucket/my-index',
+      securitylake: 'true',
+    });
+    // Simulate the overwatch stream failing to activate — this used to
+    // abort the whole resource's processing via one shared try/catch,
+    // silently skipping Security Lake reconciliation too.
+    firehoseHelper.waitForDeliveryStreamActivation.mockImplementation(
+      async (name: string) => {
+        if (name === 'AutoLog-my-bucket-my-index') {
+          throw new Error('stream never went ACTIVE');
+        }
+        return {
+          arn: 'arn:aws:firehose:us-east-2:123456789012:deliverystream/some-stream',
+          status: 'ACTIVE',
+        };
+      },
+    );
+
+    await handler(tagEvent());
+
+    expect(firehoseHelper.createSecurityLakeDeliveryStream).toHaveBeenCalled();
+    const filterNames =
+      cloudwatchHelper.createOrUpdateSubscriptionFilter.mock.calls.map(
+        (call) => call[0].filterName,
+      );
+    // The dest filter is never reached (activation threw first), but the
+    // Security Lake filter still gets created.
+    expect(filterNames).toEqual(['AutoLogSecurityLake']);
+  });
 });
