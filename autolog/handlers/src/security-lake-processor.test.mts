@@ -91,4 +91,32 @@ describe('security-lake-processor handler', () => {
     );
     expect(result.records[0].result).toBe('ProcessingFailed');
   });
+
+  test('marks a literal JSON null as ProcessingFailed without crashing the batch', async () => {
+    // JSON.parse('null') succeeds (unlike actually-invalid JSON), so this
+    // exercises a path distinct from the "unparseable" test above.
+    const result = await handler(
+      baseEvent([
+        {
+          recordId: 'r1',
+          approximateArrivalTimestamp: 0,
+          data: encode(null),
+        },
+        {
+          recordId: 'r2',
+          approximateArrivalTimestamp: 0,
+          data: encode({
+            messageType: 'DATA_MESSAGE',
+            owner: '123456789012',
+            logGroup: '/aws/lambda/my-app',
+            logStream: 'stream-1',
+            subscriptionFilters: ['AutoLogSecurityLake'],
+            logEvents: [{id: '1', timestamp: 1700000000000, message: 'hello'}],
+          }),
+        },
+      ]),
+    );
+    expect(result.records[0].result).toBe('ProcessingFailed');
+    expect(result.records[1].result).toBe('Ok');
+  });
 });
