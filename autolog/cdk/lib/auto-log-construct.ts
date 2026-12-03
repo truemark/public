@@ -1,7 +1,10 @@
 import {Construct} from 'constructs';
 import {MainFunction} from './main-function';
 import {FirehoseProcessorFunction} from './firehose-processor-function';
+import {SecurityLakeProcessorFunction} from './security-lake-processor-function';
+import {OcsfGlueTables} from './ocsf-glue-tables';
 import {StandardQueue} from 'truemark-cdk-lib/aws-sqs';
+import {ExtendedBucket} from 'truemark-cdk-lib/aws-s3';
 import {LambdaFunction} from 'aws-cdk-lib/aws-events-targets';
 import {Rule} from 'aws-cdk-lib/aws-events';
 import {
@@ -11,7 +14,7 @@ import {
   ServicePrincipal,
 } from 'aws-cdk-lib/aws-iam';
 import {LogGroup, RetentionDays} from 'aws-cdk-lib/aws-logs';
-import {RemovalPolicy, Stack} from 'aws-cdk-lib';
+import {CfnOutput, Duration, RemovalPolicy, Stack} from 'aws-cdk-lib';
 
 export class AutoLogConstruct extends Construct {
   constructor(scope: Construct, id: string) {
@@ -47,6 +50,20 @@ export class AutoLogConstruct extends Construct {
         ],
       }),
     );
+    // Required by DataFormatConversionConfiguration.SchemaConfiguration so
+    // Firehose can look up the Glue table schema when converting the
+    // Security Lake delivery streams' JSON output to Parquet.
+    deliveryStreamRole.addToPolicy(
+      new PolicyStatement({
+        effect: Effect.ALLOW,
+        actions: [
+          'glue:GetTable',
+          'glue:GetTableVersion',
+          'glue:GetTableVersions',
+        ],
+        resources: ['*'],
+      }),
+    );
 
     const subscriptionFilterRole = new Role(this, 'SubscriptionFilterRole', {
       assumedBy: new ServicePrincipal('logs.amazonaws.com'),
@@ -79,12 +96,60 @@ export class AutoLogConstruct extends Construct {
       sourceArn: `arn:aws:firehose:${Stack.of(this).region}:${Stack.of(this).account}:deliverystream/AutoLog-*`,
     });
 
+    // Staging bucket for the Security Lake OCSF/Parquet pipeline. A v1-only
+    // destination — a later cross-account shipper (not yet built) will copy
+    // these objects into the real Security Lake custom source. A lifecycle
+    // rule expires them so storage doesn't grow unbounded while that
+    // shipper doesn't exist yet.
+    const securityLakeStagingBucket = new ExtendedBucket(
+      this,
+      'SecurityLakeStagingBucket',
+      {
+        enforceSSL: true,
+        lifecycleRules: [
+          {
+            id: 'ExpireUnshippedObjects',
+            expiration: Duration.days(30),
+          },
+        ],
+      },
+    );
+
+    const ocsfGlueTables = new OcsfGlueTables(this, 'OcsfGlueTables', {
+      stagingBucketName: securityLakeStagingBucket.bucketName,
+    });
+
+    new CfnOutput(this, 'SecurityLakeStagingBucketName', {
+      value: securityLakeStagingBucket.bucketName,
+      description:
+        'S3 bucket Security Lake-tagged log groups are converted to OCSF/Parquet into. See autolog/README.md.',
+    });
+    new CfnOutput(this, 'SecurityLakeGlueDatabaseName', {
+      value: ocsfGlueTables.databaseName,
+      description:
+        'Glue database for querying the Security Lake staging bucket via Athena.',
+    });
+
+    const securityLakeProcessor = new SecurityLakeProcessorFunction(
+      this,
+      'SecurityLakeProcessor',
+    );
+
+    securityLakeProcessor.addPermission('FirehoseInvoke', {
+      principal: new ServicePrincipal('firehose.amazonaws.com'),
+      action: 'lambda:InvokeFunction',
+      sourceArn: `arn:aws:firehose:${Stack.of(this).region}:${Stack.of(this).account}:deliverystream/AutoLogSL-*`,
+    });
+
     const mainFunction = new MainFunction(this, 'MainFunction', {
       deliveryStreamRole,
       deliveryStreamLogGroupName: deliveryStreamLogGroup.logGroupName,
       subscriptionFilterRole,
       logLevel: 'warn',
       firehoseProcessorArn: firehoseProcessor.functionArn,
+      securityLakeProcessorArn: securityLakeProcessor.functionArn,
+      securityLakeStagingBucketName: securityLakeStagingBucket.bucketName,
+      securityLakeGlueDatabaseName: ocsfGlueTables.databaseName,
     });
     const deadLetterQueue = new StandardQueue(this, 'DeadLetterQueue'); // TODO Add alerting around this
     const mainTarget = new LambdaFunction(mainFunction, {
@@ -98,7 +163,12 @@ export class AutoLogConstruct extends Construct {
         detail: {
           'service': ['logs'],
           'resource-type': ['log-group'],
-          'changed-tag-keys': ['autolog:dest', 'autolog:disabled'],
+          'changed-tag-keys': [
+            'autolog:dest',
+            'autolog:disabled',
+            'autolog:securitylake',
+            'autolog:securitylakeclass',
+          ],
         },
       },
       description: 'Routes tag events to AutoLog',

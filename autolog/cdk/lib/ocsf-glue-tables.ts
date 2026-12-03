@@ -1,0 +1,132 @@
+import {CfnDatabase, CfnTable} from 'aws-cdk-lib/aws-glue';
+import {Construct} from 'constructs';
+import {Stack} from 'aws-cdk-lib';
+
+const PARQUET_SERDE = {
+  inputFormat: 'org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat',
+  outputFormat:
+    'org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat',
+  serializationLibrary:
+    'org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe',
+};
+
+// Mirrors the partition layout Security Lake custom sources expect
+// (region=/accountId=/eventDay=), case preserved to match exactly.
+const PARTITION_KEYS = [
+  {name: 'region', type: 'string'},
+  {name: 'accountId', type: 'string'},
+  {name: 'eventDay', type: 'string'},
+];
+
+const OCSF_BASE_COLUMNS = [
+  {name: 'activity_id', type: 'int'},
+  {name: 'activity_name', type: 'string'},
+  {name: 'category_uid', type: 'int'},
+  {name: 'category_name', type: 'string'},
+  {name: 'class_uid', type: 'int'},
+  {name: 'class_name', type: 'string'},
+  {name: 'type_uid', type: 'bigint'},
+  {name: 'type_name', type: 'string'},
+  {name: 'severity_id', type: 'int'},
+  {name: 'severity', type: 'string'},
+  {name: 'time', type: 'bigint'},
+  {name: 'message', type: 'string'},
+  {
+    name: 'cloud',
+    type: 'struct<provider:string,region:string,account:struct<uid:string>>',
+  },
+  {name: 'osint', type: 'array<string>'},
+  {
+    name: 'metadata',
+    type: 'struct<version:string,product:struct<vendor_name:string,name:string>>',
+  },
+  {
+    name: 'unmapped',
+    type: 'struct<log_group:string,log_stream:string,log_group_arn:string>',
+  },
+];
+
+// Table name 'application_lifecycle' must match
+// glueTableNameFor('APPLICATION_LIFECYCLE') in
+// handlers/src/ocsf/ocsf-event-classes.mts — duplicated here rather than
+// imported across the cdk/handlers package boundary, since handlers has no
+// library entry point to import from.
+const APPLICATION_LIFECYCLE_TABLE_NAME = 'application_lifecycle';
+const APPLICATION_LIFECYCLE_COLUMNS = [
+  ...OCSF_BASE_COLUMNS,
+  {name: 'status_id', type: 'int'},
+  {name: 'status', type: 'string'},
+  {name: 'app', type: 'struct<vendor_name:string,name:string>'},
+];
+
+const API_ACTIVITY_TABLE_NAME = 'api_activity';
+const API_ACTIVITY_COLUMNS = [
+  ...OCSF_BASE_COLUMNS,
+  {name: 'actor', type: 'struct<user:struct<name:string>>'},
+  {name: 'src_endpoint', type: 'struct<ip:string>'},
+  {name: 'api', type: 'struct<operation:string>'},
+];
+
+export interface OcsfGlueTablesProps {
+  readonly stagingBucketName: string;
+}
+
+export class OcsfGlueTables extends Construct {
+  readonly databaseName: string;
+  readonly applicationLifecycleTableName = APPLICATION_LIFECYCLE_TABLE_NAME;
+  readonly apiActivityTableName = API_ACTIVITY_TABLE_NAME;
+
+  constructor(scope: Construct, id: string, props: OcsfGlueTablesProps) {
+    super(scope, id);
+
+    const accountId = Stack.of(this).account;
+    const database = new CfnDatabase(this, 'Database', {
+      catalogId: accountId,
+      databaseInput: {name: 'autolog_security_lake'},
+    });
+    this.databaseName = database.ref;
+
+    this.addOcsfTable(
+      database,
+      accountId,
+      APPLICATION_LIFECYCLE_TABLE_NAME,
+      APPLICATION_LIFECYCLE_COLUMNS,
+      props.stagingBucketName,
+    );
+    this.addOcsfTable(
+      database,
+      accountId,
+      API_ACTIVITY_TABLE_NAME,
+      API_ACTIVITY_COLUMNS,
+      props.stagingBucketName,
+    );
+  }
+
+  private addOcsfTable(
+    database: CfnDatabase,
+    accountId: string,
+    tableName: string,
+    columns: {name: string; type: string}[],
+    stagingBucketName: string,
+  ): void {
+    const table = new CfnTable(this, `Table-${tableName}`, {
+      catalogId: accountId,
+      databaseName: database.ref,
+      tableInput: {
+        name: tableName,
+        partitionKeys: PARTITION_KEYS,
+        storageDescriptor: {
+          columns,
+          location: `s3://${stagingBucketName}/ext/${tableName}/`,
+          inputFormat: PARQUET_SERDE.inputFormat,
+          outputFormat: PARQUET_SERDE.outputFormat,
+          serdeInfo: {
+            serializationLibrary: PARQUET_SERDE.serializationLibrary,
+          },
+        },
+        tableType: 'EXTERNAL_TABLE',
+      },
+    });
+    table.addDependency(database);
+  }
+}
