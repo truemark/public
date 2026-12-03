@@ -231,9 +231,25 @@ export async function handler(event: unknown): Promise<void> {
   if (isTagEvent(event)) {
     log.trace().obj('event', event).msg('Received tag event');
     for (const resource of event.resources) {
+      let logGroupName: string;
+      let tags: LogGroupTags;
       try {
-        const logGroupName = parseLogGroupName(resource);
-        const tags = (await getLogGroupTags(resource)) ?? {};
+        logGroupName = parseLogGroupName(resource);
+        tags = (await getLogGroupTags(resource)) ?? {};
+      } catch (e) {
+        log
+          .error()
+          .err(e)
+          .obj('event', event)
+          .msg('Error occurred processing event');
+        continue;
+      }
+
+      // Each destination gets its own try/catch so a failure in one (e.g.
+      // the overwatch stream failing to activate) can't prevent the other
+      // from being reconciled — including tearing down a removed
+      // autolog:securitylake tag while autolog:dest is broken.
+      try {
         await handleDestTagEvent({
           logGroupName,
           tags,
@@ -242,6 +258,15 @@ export async function handler(event: unknown): Promise<void> {
           subscriptionFilterStreamRoleArn,
           resourceArn: resource,
         });
+      } catch (e) {
+        log
+          .error()
+          .err(e)
+          .str('arn', resource)
+          .msg('Error occurred processing autolog:dest');
+      }
+
+      try {
         await handleSecurityLakeTagEvent({
           logGroupName,
           tags,
@@ -256,8 +281,8 @@ export async function handler(event: unknown): Promise<void> {
         log
           .error()
           .err(e)
-          .obj('event', event)
-          .msg('Error occurred processing event');
+          .str('arn', resource)
+          .msg('Error occurred processing autolog:securitylake');
       }
     }
   } else if (isLogGroupEvent(event)) {

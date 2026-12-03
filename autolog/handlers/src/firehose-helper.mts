@@ -218,6 +218,19 @@ export async function createSecurityLakeDeliveryStream(
       ProcessingConfiguration: {
         Enabled: true,
         Processors: [
+          // CloudWatch Logs subscription records arrive gzip-compressed —
+          // without this, the processor Lambda gets raw gzip bytes instead
+          // of JSON and every record fails. Matches createDeliveryStream's
+          // pipeline above.
+          {
+            Type: ProcessorType.Decompression,
+            Parameters: [
+              {
+                ParameterName: 'NumberOfRetries',
+                ParameterValue: '3',
+              },
+            ],
+          },
           {
             Type: ProcessorType.Lambda,
             Parameters: [

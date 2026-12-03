@@ -23,10 +23,22 @@ export class AutoLogConstruct extends Construct {
     const deliveryStreamRole = new Role(this, 'DeliveryStreamRole', {
       assumedBy: new ServicePrincipal('firehose.amazonaws.com'),
     });
+    // Full action list AWS documents as required for a Firehose S3
+    // destination (not just PutObject) — delivery with buffering can
+    // trigger multipart uploads, and Firehose itself needs bucket-location
+    // and list access. See
+    // https://docs.aws.amazon.com/firehose/latest/dev/controlling-access.html#using-iam-s3
     deliveryStreamRole.addToPolicy(
       new PolicyStatement({
         effect: Effect.ALLOW,
-        actions: ['s3:PutObject'],
+        actions: [
+          's3:AbortMultipartUpload',
+          's3:GetBucketLocation',
+          's3:GetObject',
+          's3:ListBucket',
+          's3:ListBucketMultipartUploads',
+          's3:PutObject',
+        ],
         resources: ['*'],
       }),
     );
