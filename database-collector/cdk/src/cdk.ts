@@ -40,5 +40,4 @@ new DatabaseCollectorStack(app, 'DatabaseCollector', {
   // off, is not mistaken for "not set".
   metricsNamespace: app.node.tryGetContext('metricsNamespace'),
   querySetParameterPath: ctxString(app, 'querySetParameterPath'),
-  querySetsDir: ctxString(app, 'querySetsDir'),
 });

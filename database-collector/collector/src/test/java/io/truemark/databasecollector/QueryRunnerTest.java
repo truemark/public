@@ -2,6 +2,7 @@ package io.truemark.databasecollector;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
@@ -53,6 +54,27 @@ class QueryRunnerTest {
 
       assertEquals(1, result.rows().size());
       assertTrue(result.truncated());
+    }
+  }
+
+  @Test
+  void rejectsResultWithoutANamedColumn() throws Exception {
+    QueryDefinition query =
+        QueryLoader.parse(
+                """
+                - name: q
+                  sql: SELECT 1 AS m
+                  dimensions: [Name]
+                  metrics: [{column: n, name: N}]
+                """)
+            .getFirst();
+    try (Connection connection = h2()) {
+      QueryRunner.MissingColumnException e =
+          assertThrows(
+              QueryRunner.MissingColumnException.class,
+              () -> new QueryRunner(100).run(connection, query, 5));
+
+      assertTrue(e.getMessage().startsWith("Result has no column Name, n;"), e.getMessage());
     }
   }
 }

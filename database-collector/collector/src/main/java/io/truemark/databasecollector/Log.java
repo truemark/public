@@ -2,6 +2,7 @@ package io.truemark.databasecollector;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -36,7 +37,23 @@ public class Log {
   public void error(String message, String targetId, String engine, String query, Throwable cause) {
     Map<String, Object> line = start("ERROR", message, targetId, engine, query);
     line.put("error", cause.getMessage());
-    line.put("errorType", cause.getClass().getName());
+    line.put("exception", cause.getClass().getName());
+    write(line);
+  }
+
+  /** Logs a query that produced no metrics, with the SQLState and vendor code of a SQL error. */
+  public void queryError(
+      String message, Target target, String query, QueryErrorType type, Throwable cause) {
+    Map<String, Object> line = start("ERROR", message, target.id(), target.engine().id(), query);
+    line.put("ErrorType", type.label());
+    line.put("error", cause.getMessage());
+    line.put("exception", cause.getClass().getName());
+    if (cause instanceof SQLException sql) {
+      if (sql.getSQLState() != null) {
+        line.put("sqlState", sql.getSQLState());
+      }
+      line.put("vendorCode", sql.getErrorCode());
+    }
     write(line);
   }
 

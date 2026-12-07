@@ -31,8 +31,7 @@ dependencies {
     implementation("software.amazon.awssdk:secretsmanager")
     // Only used to sign IAM database authentication tokens, which makes no API call.
     implementation("software.amazon.awssdk:rds")
-    // Custom query sets are read from S3 or SSM Parameter Store.
-    implementation("software.amazon.awssdk:s3")
+    // Custom queries are read from SSM Parameter Store.
     implementation("software.amazon.awssdk:ssm")
     implementation("software.amazon.awssdk:url-connection-client")
 

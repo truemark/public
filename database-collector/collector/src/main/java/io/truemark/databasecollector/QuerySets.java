@@ -1,202 +1,244 @@
 package io.truemark.databasecollector;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.EnumMap;
-import java.util.LinkedHashSet;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
- * Custom query sets: YAML files in the same format as the built-in queries, kept in S3 or SSM
- * Parameter Store and named by a target's {@code querySets} field.
+ * Custom queries kept in SSM Parameter Store, under {@code <path>/<target id>/}.
  *
- * <p>A reference is a set name, optionally prefixed with its source: {@code orders} and {@code
- * ssm:orders} read the parameter {@code orders} under the query set parameter path, {@code
- * s3:orders} reads {@code query-sets/orders.yaml} from the query set bucket. Names may contain
- * letters, digits, {@code _}, {@code -}, and {@code .} or {@code /} between those.
+ * <p>Every parameter under a target's path, at any depth, is read. A parameter holds either one
+ * query (a YAML mapping) or a list of them, in the same format as the built-in queries. A query is
+ * identified as {@code <parameter>/<name>}, where {@code <parameter>} is the parameter name
+ * relative to the target's path; a parameter holding one query may leave out {@code name} and is
+ * then identified by the parameter name alone.
  *
- * <p>Sets are cached so that a database collected every minute does not fetch them every minute. A
- * set that could not be loaded is remembered for a shorter time, so a fix is picked up quickly
- * without every collection paying for a failing fetch.
+ * <p>A query that is not valid is reported as a {@link Problem} under its own identifier; it does
+ * not stop the other queries. Parameters are cached so that a database collected every minute does
+ * not read them every minute. A read that failed is remembered for a shorter time, so a fix is
+ * picked up quickly without every collection paying for a failing call.
  */
 public class QuerySets {
-  /** Where a query set is kept. */
-  public enum Source {
-    S3,
-    SSM;
+  /** One parameter, named relative to the target's path. */
+  public record Parameter(String name, String value) {}
 
-    String prefix() {
-      return name().toLowerCase(Locale.ROOT);
-    }
-  }
-
-  /** Names one query set. */
-  public record Ref(Source source, String name) {
-    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_-]+(?:[./][A-Za-z0-9_-]+)*");
-
-    /** Parses a reference such as {@code orders}, {@code s3:orders} or {@code ssm:team/orders}. */
-    public static Ref parse(String text) {
-      String value = text.trim();
-      Source source = Source.SSM;
-      int colon = value.indexOf(':');
-      if (colon >= 0) {
-        String prefix = value.substring(0, colon).toLowerCase(Locale.ROOT);
-        source =
-            switch (prefix) {
-              case "s3" -> Source.S3;
-              case "ssm" -> Source.SSM;
-              default -> throw new IllegalArgumentException("Unknown query set source: " + text);
-            };
-        value = value.substring(colon + 1);
-      }
-      if (!NAME.matcher(value).matches()) {
-        throw new IllegalArgumentException("Invalid query set name: " + text);
-      }
-      return new Ref(source, value);
-    }
-
-    @Override
-    public String toString() {
-      return source.prefix() + ":" + name;
-    }
-  }
-
-  /** Reads the YAML text of a query set from one source. */
+  /** Lists the parameters under a target's path. */
   @FunctionalInterface
   public interface Fetcher {
-    String fetch(String name);
+    /**
+     * @param limit return at most this many parameters; more are not needed
+     */
+    List<Parameter> fetch(String targetId, int limit);
   }
 
-  /** Largest query set accepted, in characters. */
-  static final int MAX_LENGTH = 64 * 1024;
+  /** A custom query, or a set of them, that cannot be run. */
+  public record Problem(String query, QueryErrorType type, RuntimeException error) {}
 
-  /** Most query sets one target may name. */
-  static final int MAX_PER_TARGET = 10;
+  /** The custom queries of one target. */
+  public record Loaded(List<QueryDefinition> queries, List<Problem> problems) {
+    static final Loaded EMPTY = new Loaded(List.of(), List.of());
+  }
 
-  private record Entry(List<QueryDefinition> queries, RuntimeException error, Instant expires) {}
+  /** Identifies problems that are not about one parameter. */
+  static final String ALL = "query-sets";
 
-  private final Map<Source, Fetcher> fetchers;
+  /** Most parameters read for one target. */
+  static final int MAX_PARAMETERS = 50;
+
+  /** Most queries run for one target. */
+  static final int MAX_QUERIES = 100;
+
+  /** Target IDs that can be part of a parameter name; other targets have no custom queries. */
+  private static final Pattern TARGET_ID = Pattern.compile("[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*");
+
+  private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
+
+  private record Entry(Loaded loaded, Instant expires) {}
+
+  private final Fetcher fetcher;
   private final Duration ttl;
   private final Duration failureTtl;
   private final int maxEntries;
   private final Clock clock;
-  private final Map<Ref, Entry> entries = new ConcurrentHashMap<>();
+  private final Map<String, Entry> entries = new ConcurrentHashMap<>();
 
   /**
-   * @param fetchers one per configured source; a reference to a source without one fails
-   * @param ttl how long a loaded set is used before it is fetched again
-   * @param failureTtl how long a set that could not be loaded is reported as failed without trying
-   *     again
-   * @param maxEntries most sets held at once; the one that expires first makes room for a new one
+   * @param fetcher reads parameters, or null when custom queries are not configured
+   * @param ttl how long parameters are used before they are read again
+   * @param failureTtl how long a failed read is reported without trying again
+   * @param maxEntries most targets held at once; the one that expires first makes room
    */
   public QuerySets(
-      Map<Source, Fetcher> fetchers,
-      Duration ttl,
-      Duration failureTtl,
-      int maxEntries,
-      Clock clock) {
-    this.fetchers = fetchers.isEmpty() ? Map.of() : new EnumMap<>(fetchers);
+      Fetcher fetcher, Duration ttl, Duration failureTtl, int maxEntries, Clock clock) {
+    this.fetcher = fetcher;
     this.ttl = ttl;
     this.failureTtl = failureTtl;
     this.maxEntries = maxEntries;
     this.clock = clock;
   }
 
-  /** Query sets with no source configured: every reference fails. */
+  /** No custom queries for any target. */
   public static QuerySets none(Clock clock) {
-    return new QuerySets(Map.of(), Duration.ZERO, Duration.ZERO, 0, clock);
+    return new QuerySets(null, Duration.ZERO, Duration.ZERO, 0, clock);
   }
 
-  /**
-   * Splits a target's {@code querySets} field into references, dropping duplicates. The field is
-   * either text with names separated by spaces or commas (tag values cannot contain commas, so tags
-   * use spaces) or a list of names. Each name is parsed later with {@link Ref#parse}, so that one
-   * invalid name only affects its own set.
-   */
-  public static List<String> split(Object value) {
-    if (value == null) {
-      return List.of();
+  /** Returns the custom queries of a target, and those that cannot be run. */
+  public Loaded get(String targetId) {
+    if (fetcher == null || !TARGET_ID.matcher(targetId).matches()) {
+      return Loaded.EMPTY;
     }
-    Set<String> names = new LinkedHashSet<>();
-    Collection<?> items = value instanceof Collection<?> list ? list : List.of(value);
-    for (Object item : items) {
-      if (item == null) {
-        continue;
-      }
-      for (String name : item.toString().split("[\\s,]+")) {
-        if (!name.isEmpty()) {
-          names.add(name);
-        }
-      }
-    }
-    return List.copyOf(names);
-  }
-
-  /**
-   * Returns the queries of a set, each named {@code <set>/<query>} so that logs tell it apart from
-   * a built-in query of the same name.
-   *
-   * @throws RuntimeException when the set cannot be fetched or is not valid
-   */
-  public List<QueryDefinition> get(Ref ref) {
     Instant now = clock.instant();
     entries.values().removeIf(entry -> !entry.expires().isAfter(now));
-    Entry entry = entries.get(ref);
+    Entry entry = entries.get(targetId);
     if (entry == null) {
-      entry = load(ref, now);
+      entry = load(targetId, now);
       if (maxEntries > 0) {
         if (entries.size() >= maxEntries) {
           entries.entrySet().stream()
-              .min(Map.Entry.comparingByValue((a, b) -> a.expires().compareTo(b.expires())))
+              .min(Map.Entry.comparingByValue(Comparator.comparing(Entry::expires)))
               .map(Map.Entry::getKey)
               .ifPresent(entries::remove);
         }
-        entries.put(ref, entry);
+        entries.put(targetId, entry);
       }
     }
-    if (entry.error() != null) {
-      throw entry.error();
-    }
-    return entry.queries();
+    return entry.loaded();
   }
 
-  private Entry load(Ref ref, Instant now) {
+  private Entry load(String targetId, Instant now) {
+    List<Parameter> parameters;
     try {
-      Fetcher fetcher = fetchers.get(ref.source());
-      if (fetcher == null) {
-        throw new IllegalStateException("No " + ref.source().prefix() + " query set source");
-      }
-      String yaml = fetcher.fetch(ref.name());
-      if (yaml == null || yaml.isBlank()) {
-        throw new IllegalArgumentException("Query set is empty");
-      }
-      if (yaml.length() > MAX_LENGTH) {
-        throw new IllegalArgumentException(
-            "Query set is larger than " + MAX_LENGTH + " characters");
-      }
-      List<QueryDefinition> queries = new ArrayList<>();
-      for (QueryDefinition query : QueryLoader.parse(yaml)) {
-        queries.add(query.withName(ref.name() + "/" + query.name()));
-      }
-      return new Entry(List.copyOf(queries), null, now.plus(ttl));
+      parameters = new ArrayList<>(fetcher.fetch(targetId, MAX_PARAMETERS + 1));
     } catch (RuntimeException e) {
-      String detail = e.getCause() != null ? e.getCause().getMessage() : e.getMessage();
-      return new Entry(
-          null,
-          new IllegalStateException("Query set " + ref + " could not be loaded: " + detail, e),
-          now.plus(failureTtl));
+      Problem problem =
+          new Problem(
+              ALL,
+              QueryErrorType.PARAMETER_UNAVAILABLE,
+              new IllegalStateException("Parameters could not be read: " + e.getMessage(), e));
+      return new Entry(new Loaded(List.of(), List.of(problem)), now.plus(failureTtl));
+    }
+    return new Entry(parse(parameters), now.plus(ttl));
+  }
+
+  /** Parses parameters into queries, in parameter name order. */
+  static Loaded parse(List<Parameter> parameters) {
+    List<Parameter> sorted = new ArrayList<>(parameters);
+    sorted.sort(Comparator.comparing(Parameter::name));
+    List<QueryDefinition> queries = new ArrayList<>();
+    List<Problem> problems = new ArrayList<>();
+    if (sorted.size() > MAX_PARAMETERS) {
+      sorted = sorted.subList(0, MAX_PARAMETERS);
+      problems.add(
+          limit("More than " + MAX_PARAMETERS + " parameters; only the first ones are read"));
+    }
+    Set<String> seen = new HashSet<>();
+    for (Parameter parameter : sorted) {
+      for (Parsed parsed : parse(parameter)) {
+        if (parsed.problem() != null) {
+          problems.add(parsed.problem());
+        } else if (!seen.add(parsed.query().name())) {
+          problems.add(
+              invalid(
+                  parsed.query().name(), "Another query has the name " + parsed.query().name()));
+        } else if (queries.size() == MAX_QUERIES) {
+          problems.add(limit("More than " + MAX_QUERIES + " queries; " + parsed.query().name()));
+        } else {
+          queries.add(parsed.query());
+        }
+      }
+    }
+    return new Loaded(List.copyOf(queries), List.copyOf(problems));
+  }
+
+  private record Parsed(QueryDefinition query, Problem problem) {}
+
+  private static List<Parsed> parse(Parameter parameter) {
+    JsonNode root;
+    try {
+      root = YAML.readTree(parameter.value());
+    } catch (JsonProcessingException e) {
+      return List.of(problem(invalid(parameter.name(), "Invalid YAML: " + e.getOriginalMessage())));
+    }
+    if (root != null && root.isObject()) {
+      return List.of(parseQuery(parameter.name(), (ObjectNode) root, 0));
+    }
+    if (root == null || !root.isArray() || root.isEmpty()) {
+      return List.of(
+          problem(invalid(parameter.name(), "Expected a query or a non-empty list of queries")));
+    }
+    List<Parsed> parsed = new ArrayList<>();
+    for (int i = 0; i < root.size(); i++) {
+      JsonNode node = root.get(i);
+      if (node.isObject()) {
+        parsed.add(parseQuery(parameter.name(), (ObjectNode) node, i + 1));
+      } else {
+        parsed.add(problem(invalid(parameter.name() + "/#" + (i + 1), "Expected a query")));
+      }
+    }
+    return parsed;
+  }
+
+  /**
+   * @param position position in the parameter's list, from 1, or 0 when the parameter holds this
+   *     query alone, so it may go without a name
+   */
+  private static Parsed parseQuery(String parameter, ObjectNode node, int position) {
+    JsonNode nameNode = node.get("name");
+    String name = nameNode == null || !nameNode.isTextual() ? null : nameNode.asText().trim();
+    String id;
+    if (name == null || name.isEmpty()) {
+      if (position > 0) {
+        return problem(invalid(parameter + "/#" + position, "A query in a list needs a name"));
+      }
+      id = parameter;
+    } else {
+      id = parameter + "/" + name;
+    }
+    node.put("name", id);
+    try {
+      return new Parsed(YAML.treeToValue(node, QueryDefinition.class), null);
+    } catch (JsonProcessingException | IllegalArgumentException e) {
+      return problem(invalid(id, rootMessage(e)));
     }
   }
 
-  /** Forgets every set, so a SnapStart snapshot does not restore stale ones. */
+  private static String rootMessage(Throwable e) {
+    Throwable cause = e;
+    while (cause.getCause() != null) {
+      cause = cause.getCause();
+    }
+    return cause instanceof JsonProcessingException json
+        ? json.getOriginalMessage()
+        : cause.getMessage();
+  }
+
+  private static Parsed problem(Problem problem) {
+    return new Parsed(null, problem);
+  }
+
+  private static Problem invalid(String query, String message) {
+    return new Problem(
+        query, QueryErrorType.INVALID_DEFINITION, new IllegalArgumentException(message));
+  }
+
+  private static Problem limit(String message) {
+    return new Problem(ALL, QueryErrorType.LIMIT_EXCEEDED, new IllegalArgumentException(message));
+  }
+
+  /** Forgets every target, so a SnapStart snapshot does not restore stale queries. */
   public void clear() {
     entries.clear();
   }

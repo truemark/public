@@ -49,7 +49,7 @@ public class Collector {
   /**
    * @param queryTimeoutSeconds how long one query may run
    * @param queries supplies the built-in queries to run for an engine
-   * @param querySets loads the custom query sets a target names
+   * @param querySets loads the custom queries kept for a target
    * @param onLoginFailure told the secret ID when a login with that secret failed
    */
   public Collector(
@@ -127,7 +127,12 @@ public class Collector {
     // otherwise count as the previous minute and skip queries due this one.
     long epochMinute = (started + 30_000) / 60_000;
     List<QueryDefinition> candidates = new ArrayList<>(queries.apply(target.engine()));
-    failed += addQuerySets(target, resolved.querySets(), candidates);
+    QuerySets.Loaded custom = querySets.get(target.id());
+    candidates.addAll(custom.queries());
+    for (QuerySets.Problem problem : custom.problems()) {
+      failed++;
+      queryError(started, target, problem.query(), problem.type(), problem.error());
+    }
     for (QueryDefinition query : candidates) {
       if (!query.isDue(epochMinute)) {
         continue;
@@ -135,7 +140,12 @@ public class Collector {
       long remainingSeconds = (deadlineMillis - RESERVED_MILLIS - clock.millis()) / 1000;
       if (remainingSeconds < 1) {
         failed++;
-        log.error("Query skipped", target, query.name(), new SQLException("Out of time"));
+        queryError(
+            started,
+            target,
+            query.name(),
+            QueryErrorType.OUT_OF_TIME,
+            new SQLException("Out of time"));
         continue;
       }
       int timeout = (int) Math.min(queryTimeoutSeconds, remainingSeconds);
@@ -152,7 +162,7 @@ public class Collector {
         succeeded++;
       } catch (SQLException e) {
         failed++;
-        log.error("Query failed", target, query.name(), e);
+        queryError(started, target, query.name(), QueryErrorType.of(target.engine(), e), e);
         broken = broken || isConnectionBroken(lease.connection(), e);
       }
     }
@@ -168,35 +178,16 @@ public class Collector {
     return new Result(target.id(), true, succeeded, failed);
   }
 
-  /**
-   * Adds the queries of each custom query set the target names. A set that cannot be loaded, or one
-   * beyond {@link QuerySets#MAX_PER_TARGET}, is logged and counted as one error; it does not stop
-   * the other queries.
-   *
-   * @return the number of sets that could not be used
-   */
-  private int addQuerySets(Target target, List<String> names, List<QueryDefinition> into) {
-    int failed = 0;
-    for (int i = 0; i < names.size(); i++) {
-      String name = names.get(i);
-      if (i >= QuerySets.MAX_PER_TARGET) {
-        failed++;
-        log.error(
-            "Query set skipped",
-            target,
-            name,
-            new IllegalArgumentException(
-                "At most " + QuerySets.MAX_PER_TARGET + " query sets may be named"));
-        continue;
-      }
-      try {
-        into.addAll(querySets.get(QuerySets.Ref.parse(name)));
-      } catch (RuntimeException e) {
-        failed++;
-        log.error("Query set unavailable", target, name, e);
-      }
-    }
-    return failed;
+  /** Logs a query, or set of them, that produced no metrics, and counts it as a metric. */
+  private void queryError(
+      long timestamp, Target target, String query, QueryErrorType type, Throwable cause) {
+    log.queryError(
+        type == QueryErrorType.OUT_OF_TIME ? "Query skipped" : "Query failed",
+        target,
+        query,
+        type,
+        cause);
+    emf.writeQueryError(timestamp, target, query, type);
   }
 
   /**

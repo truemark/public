@@ -1,6 +1,6 @@
 # Built-in queries for MySQL and MariaDB. The monitoring user needs the PROCESS privilege to see
-# sessions and transactions that belong to other users, and SHOW VIEW on *.* so that tables it has
-# no other privilege on are visible in information_schema.tables.
+# sessions and transactions that belong to other users and InnoDB metrics, and SHOW VIEW on *.* so
+# that tables it has no other privilege on are visible in information_schema.tables.
 
 # The session queries read information_schema.processlist rather than
 # performance_schema.processlist, which MariaDB lacks and MySQL only has from 8.0.22 with
@@ -38,15 +38,31 @@
   metrics:
     - {column: longest_statement, name: LongestStatementSeconds, unit: Seconds}
 
+# A Sleep session with an open transaction is idle in transaction; its processlist time is how
+# long since its last statement, matching LongestIdleInTransactionSeconds on PostgreSQL.
 - name: transactions
   sql: |
     SELECT
-      coalesce(max(timestampdiff(SECOND, trx_started, now())), 0) AS longest_transaction,
-      coalesce(sum(trx_state = 'LOCK WAIT'), 0) AS blocked
-    FROM information_schema.innodb_trx
+      coalesce(max(timestampdiff(SECOND, t.trx_started, now())), 0) AS longest_transaction,
+      coalesce(max(CASE WHEN p.command = 'Sleep' THEN p.time END), 0)
+        AS longest_idle_in_transaction,
+      coalesce(sum(t.trx_state = 'LOCK WAIT'), 0) AS blocked
+    FROM information_schema.innodb_trx t
+    LEFT JOIN information_schema.processlist p ON p.id = t.trx_mysql_thread_id
   metrics:
     - {column: longest_transaction, name: LongestTransactionSeconds, unit: Seconds}
+    - {column: longest_idle_in_transaction, name: LongestIdleInTransactionSeconds, unit: Seconds}
     - {column: blocked, name: BlockedTransactions, unit: Count}
+
+# Undo records not yet purged. It grows while a long transaction holds back purge, slowing every
+# query and growing the undo tablespace. RDS publishes it only for Aurora MySQL.
+- name: purge
+  sql: |
+    SELECT max(count) AS history_length
+    FROM information_schema.innodb_metrics
+    WHERE name = 'trx_rseg_history_len'
+  metrics:
+    - {column: history_length, name: HistoryListLength, unit: Count}
 
 # On MySQL 8 information_schema.tables caches sizes for information_schema_stats_expiry (86400
 # seconds by default), so the value can be up to a day old.

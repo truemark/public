@@ -10,8 +10,7 @@ import type {EventBridgeEvent} from 'aws-lambda';
  * fires near second 0, which the collector's rounding of timestamps to the
  * minute relies on. They also need a RetryPolicy with MaximumRetryAttempts 0
  * and MaximumEventAgeInSeconds 60, since a late collection would duplicate
- * the next minute's metrics. The `query-sets` tag value is passed through
- * unchanged as the schedule input's `querySets` field.
+ * the next minute's metrics.
  */
 export async function handler(
   event: EventBridgeEvent<string, unknown>,

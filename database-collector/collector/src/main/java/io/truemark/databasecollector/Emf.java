@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,6 +52,24 @@ public class Emf {
       List<Unit> units,
       Map<String, Double> values) {
     write(timestampMillis, target.id(), target.engine().id(), query, dimensions, units, values);
+  }
+
+  /**
+   * Writes {@code QueryError} = 1 for a query that produced no metrics. Unlike other metrics, the
+   * query and the error type are dimensions, so an alarm can tell which query broke and why.
+   */
+  public void writeQueryError(
+      long timestampMillis, Target target, String query, QueryErrorType type) {
+    Map<String, String> dimensions = new LinkedHashMap<>();
+    dimensions.put("Query", query);
+    dimensions.put("ErrorType", type.label());
+    write(
+        timestampMillis,
+        target,
+        query,
+        dimensions,
+        List.of(new Unit("QueryError", "Count")),
+        Map.of("QueryError", 1.0));
   }
 
   /**

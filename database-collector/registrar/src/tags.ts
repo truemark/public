@@ -11,7 +11,6 @@ export const TAG_NAMES = [
   'allow',
   'username',
   'database',
-  'query-sets',
 ] as const;
 
 export type TagName = (typeof TAG_NAMES)[number];
