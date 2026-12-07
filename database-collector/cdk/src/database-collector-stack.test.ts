@@ -101,66 +101,25 @@ describe('DatabaseCollectorStack', () => {
     });
   });
 
-  test('collector is told where custom query sets are kept', () => {
+  test('collector is told where custom queries are kept', () => {
     template.hasResourceProperties('AWS::Lambda::Function', {
       Runtime: 'java25',
       Environment: {
         Variables: Match.objectLike({
-          QUERY_SET_BUCKET: {Ref: Match.stringLikeRegexp('QuerySetBucket')},
           QUERY_SET_PARAMETER_PATH: '/database-collector/query-sets',
         }),
       },
     });
   });
 
-  test('query set bucket is private, versioned and retained', () => {
-    template.hasResource('AWS::S3::Bucket', {
-      DeletionPolicy: 'Retain',
-      Properties: Match.objectLike({
-        VersioningConfiguration: {Status: 'Enabled'},
-        PublicAccessBlockConfiguration: Match.objectLike({
-          BlockPublicAcls: true,
-          RestrictPublicBuckets: true,
-        }),
-      }),
-    });
-  });
-
-  test('collector may only read query sets', () => {
+  test('custom queries come only from Parameter Store', () => {
+    template.resourceCountIs('AWS::S3::Bucket', 0);
+    expect(JSON.stringify(template.toJSON())).not.toContain('QUERY_SET_BUCKET');
     const policies = JSON.stringify(template.findResources('AWS::IAM::Policy'));
-    expect(policies).toContain('/query-sets/*');
+    expect(policies).toContain('"ssm:GetParametersByPath"');
     expect(policies).toContain(':parameter/database-collector/query-sets/*');
-    expect(policies).not.toContain('"s3:PutObject');
+    expect(policies).not.toContain('"s3:');
     expect(policies).not.toContain('"ssm:PutParameter"');
-  });
-
-  test('nothing is uploaded without querySetsDir', () => {
-    template.resourceCountIs('Custom::CDKBucketDeployment', 0);
-  });
-
-  test('querySetsDir uploads YAML files without deleting other sets', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'query-sets-'));
-    writeFileSync(join(dir, 'orders.yaml'), '[]');
-    const app = new ExtendedApp({
-      ...TEST_ENV,
-      context: {'aws:cdk:bundling-stacks': []},
-    });
-    const stack = new DatabaseCollectorStack(app, 'WithQuerySets', {
-      env: TEST_ENV,
-      vpcId: 'vpc-00000000000000000',
-      subnetIds: ['subnet-00000000000000001'],
-      querySetsDir: dir,
-      collectorCode: placeholderCode(),
-    });
-    Template.fromStack(stack).hasResourceProperties(
-      'Custom::CDKBucketDeployment',
-      {
-        DestinationBucketKeyPrefix: 'query-sets/',
-        Exclude: ['*'],
-        Include: ['*.yaml'],
-        Prune: false,
-      },
-    );
   });
 
   test('rejects an invalid parameter path', () => {

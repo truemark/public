@@ -35,9 +35,7 @@ export interface CollectorFunctionProps {
    * string writes the same structured logs without publishing metrics.
    */
   readonly metricsNamespace: string;
-  /** Bucket custom query sets are read from. */
-  readonly querySetBucketName: string;
-  /** SSM Parameter Store path custom query sets are read from. */
+  /** SSM Parameter Store path custom queries are read from. */
   readonly querySetParameterPath: string;
   /**
    * Overrides the deployment package.
@@ -79,7 +77,6 @@ export class CollectorFunction extends ExtendedFunction {
       loggingFormat: LoggingFormat.TEXT,
       environment: {
         METRICS_NAMESPACE: props.metricsNamespace,
-        QUERY_SET_BUCKET: props.querySetBucketName,
         QUERY_SET_PARAMETER_PATH: props.querySetParameterPath,
       },
     });

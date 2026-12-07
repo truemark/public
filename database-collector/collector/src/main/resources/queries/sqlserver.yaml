@@ -75,3 +75,15 @@
   dimensions: [DatabaseName]
   metrics:
     - {column: bytes, name: DatabaseSizeBytes, unit: Bytes}
+
+# A full transaction log stops all writes to the database, and RDS publishes no metric for it.
+- name: log_usage
+  interval: 5
+  sql: |
+    SELECT rtrim(instance_name) AS DatabaseName, cntr_value AS used_percent
+    FROM sys.dm_os_performance_counters
+    WHERE counter_name = 'Percent Log Used'
+      AND instance_name NOT IN ('_Total', 'mssqlsystemresource', 'rdsadmin')
+  dimensions: [DatabaseName]
+  metrics:
+    - {column: used_percent, name: LogUsedPercent, unit: Percent}

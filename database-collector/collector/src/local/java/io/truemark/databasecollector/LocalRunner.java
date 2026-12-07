@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,15 +29,16 @@ import java.util.regex.Pattern;
  *   - {id: pg, engine: postgres, host: localhost, port: 5432, secretId: pg, tls: off}
  * secrets:            # what Secrets Manager would return for each secretId
  *   pg: {username: database_collector, password: secret}
- * querySets:          # what S3 or SSM would return for each query set reference
- *   orders: [...]     # same as ssm:orders; use "s3:orders" for a set kept in S3
+ * querySets:          # what Parameter Store holds under each target's path
+ *   pg:               # target ID
+ *     orders: [...]   # parameter name: one query, or a list of them
  * </pre>
  *
  * <p>{@code ${NAME}} and {@code ${NAME:-default}} in the file are replaced with environment
  * variables. IAM authentication is not available locally, so every target needs a secret.
  *
  * <p>Usage: {@code LocalRunner <config.yaml> [--once]}. The first collection runs every query
- * whatever its interval, custom query sets included, so all metrics show up straight away. Without
+ * whatever its interval, custom queries included, so all metrics show up straight away. Without
  * {@code --once} it then collects at the start of every minute, honouring intervals, as the
  * deployed schedule does.
  */
@@ -150,44 +152,50 @@ public final class LocalRunner {
   }
 
   /**
-   * Serves the {@code querySets} section of the config as if it came from S3 or SSM.
+   * Serves the {@code querySets} section of the config as if it were Parameter Store: target ID,
+   * then parameter name relative to the target's path, then the query or list of queries.
    *
    * @param everyMinute whether to drop each query's interval, for the first collection
    */
   private static QuerySets localQuerySets(
       Map<String, Object> values, boolean everyMinute, Clock clock) throws IOException {
-    Map<String, String> yaml = new LinkedHashMap<>();
-    for (Map.Entry<String, Object> entry : values.entrySet()) {
-      Object queries = entry.getValue();
-      if (everyMinute && queries instanceof List<?> list) {
-        queries =
-            list.stream()
-                .map(q -> {
-                  if (!(q instanceof Map<?, ?> map)) {
-                    return q;
-                  }
-                  Map<Object, Object> copy = new LinkedHashMap<>(map);
-                  copy.remove("interval");
-                  return copy;
-                })
-                .toList();
+    Map<String, List<QuerySets.Parameter>> byTarget = new LinkedHashMap<>();
+    for (Map.Entry<String, Object> target : values.entrySet()) {
+      if (!(target.getValue() instanceof Map<?, ?> parameters)) {
+        throw new IllegalArgumentException(
+            "querySets." + target.getKey() + " must map parameter names to queries");
       }
-      yaml.put(QuerySets.Ref.parse(entry.getKey()).toString(), YAML.writeValueAsString(queries));
-    }
-    Map<QuerySets.Source, QuerySets.Fetcher> fetchers = new EnumMap<>(QuerySets.Source.class);
-    for (QuerySets.Source source : QuerySets.Source.values()) {
-      fetchers.put(
-          source,
-          name -> {
-            String text = yaml.get(new QuerySets.Ref(source, name).toString());
-            if (text == null) {
-              throw new IllegalStateException("No query set " + name + " in the local config");
-            }
-            return text;
-          });
+      List<QuerySets.Parameter> list = new ArrayList<>();
+      for (Map.Entry<?, ?> parameter : parameters.entrySet()) {
+        Object queries = parameter.getValue();
+        if (everyMinute) {
+          queries = withoutInterval(queries);
+        }
+        list.add(
+            new QuerySets.Parameter(
+                parameter.getKey().toString(), YAML.writeValueAsString(queries)));
+      }
+      byTarget.put(target.getKey(), list);
     }
     // The config is only read at start, so there is nothing newer to fetch later.
-    return new QuerySets(fetchers, Duration.ofDays(1), Duration.ofDays(1), 100, clock);
+    return new QuerySets(
+        (targetId, limit) -> byTarget.getOrDefault(targetId, List.of()),
+        Duration.ofDays(1),
+        Duration.ofDays(1),
+        100,
+        clock);
+  }
+
+  private static Object withoutInterval(Object queries) {
+    if (queries instanceof List<?> list) {
+      return list.stream().map(LocalRunner::withoutInterval).toList();
+    }
+    if (queries instanceof Map<?, ?> map) {
+      Map<Object, Object> copy = new LinkedHashMap<>(map);
+      copy.remove("interval");
+      return copy;
+    }
+    return queries;
   }
 
   private static Map<String, Object> readConfig(Path path) throws IOException {

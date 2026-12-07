@@ -126,7 +126,8 @@ class BuiltInQueriesIT {
               Tls.ENCRYPT,
               List.of(
                   "CREATE USER " + USER + " IDENTIFIED BY \"" + PASSWORD + "\"",
-                  "GRANT CREATE SESSION, SELECT_CATALOG_ROLE TO " + USER)),
+                  "GRANT CREATE SESSION, SELECT_CATALOG_ROLE TO " + USER,
+                  "CREATE TABLE writable (id number)")),
           new Database(
               "sqlserver:2022",
               Engine.SQLSERVER,
@@ -148,7 +149,8 @@ class BuiltInQueriesIT {
                       + PASSWORD
                       + "', CHECK_POLICY = OFF",
                   "GRANT VIEW SERVER STATE, VIEW ANY DEFINITION TO " + USER,
-                  "CREATE DATABASE app")));
+                  "CREATE DATABASE app",
+                  "CREATE TABLE writable (id int)")));
 
   private static List<String> mysqlSetup() {
     return List.of(
@@ -176,11 +178,7 @@ class BuiltInQueriesIT {
   private static Connection connect(Database database) throws SQLException {
     if (!database.container().isRunning()) {
       database.container().start();
-      Target admin = database.target(database.adminUser());
-      Properties props = database.engine().connectionProperties(database.tls());
-      props.setProperty("user", admin.username());
-      props.setProperty("password", ADMIN_PASSWORD);
-      try (Connection connection = connectWithRetry(admin.jdbcUrl(), props);
+      try (Connection connection = connectAsAdmin(database);
           Statement statement = connection.createStatement()) {
         for (String sql : database.setup()) {
           statement.execute(sql);
@@ -188,6 +186,21 @@ class BuiltInQueriesIT {
       }
     }
     return ConnectionCache.open(database.target(USER), new Credentials(USER, PASSWORD));
+  }
+
+  private static Connection connectAsAdmin(Database database) throws SQLException {
+    Target admin = database.target(database.adminUser());
+    Properties props = database.engine().connectionProperties(database.tls());
+    props.setProperty("user", admin.username());
+    props.setProperty("password", ADMIN_PASSWORD);
+    return connectWithRetry(admin.jdbcUrl(), props);
+  }
+
+  private static QueryDefinition builtIn(Engine engine, String name) {
+    return QueryLoader.builtIn(engine).stream()
+        .filter(query -> query.name().equals(name))
+        .findFirst()
+        .orElseThrow();
   }
 
   /**
@@ -321,6 +334,44 @@ class BuiltInQueriesIT {
           assertThrows(
               SQLException.class, () -> statement.execute("INSERT INTO writable VALUES (1)"));
       assertTrue(e.getMessage().toLowerCase().contains("read"), e.getMessage());
+    }
+  }
+
+  @ParameterizedTest
+  @MethodSource("databases")
+  void reportsAnotherSessionIdleInTransaction(Database database) throws Exception {
+    try (Connection collector = connect(database);
+        Connection idle = connectAsAdmin(database);
+        Statement statement = idle.createStatement()) {
+      idle.setAutoCommit(false);
+      statement.execute("INSERT INTO writable VALUES (1)");
+      // Oracle only updates last_call_et every few seconds.
+      Thread.sleep(4_000);
+
+      Map<String, Double> values =
+          new QueryRunner(100)
+              .run(collector, builtIn(database.engine(), "transactions"), 10)
+              .rows()
+              .getFirst()
+              .values();
+      idle.rollback();
+
+      assertTrue(values.get("LongestIdleInTransactionSeconds") >= 1, values.toString());
+      assertTrue(values.get("LongestTransactionSeconds") >= 1, values.toString());
+    }
+  }
+
+  @ParameterizedTest
+  @MethodSource("databases")
+  void logUsageCoversEveryDatabase(Database database) throws SQLException {
+    Assumptions.assumeTrue(database.engine() == Engine.SQLSERVER);
+    try (Connection connection = connect(database)) {
+      List<String> names =
+          new QueryRunner(100)
+              .run(connection, builtIn(Engine.SQLSERVER, "log_usage"), 10).rows().stream()
+                  .map(row -> row.dimensions().get("DatabaseName"))
+                  .toList();
+      assertTrue(names.containsAll(List.of("app", "master")), names.toString());
     }
   }
 }

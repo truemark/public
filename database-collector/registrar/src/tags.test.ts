@@ -12,6 +12,5 @@ test('tagKeys applies a custom prefix', () => {
     'dbc:allow',
     'dbc:username',
     'dbc:database',
-    'dbc:query-sets',
   ]);
 });

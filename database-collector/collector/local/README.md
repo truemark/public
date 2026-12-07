@@ -70,9 +70,11 @@ Set `METRICS_NAMESPACE=` (empty) to get plain JSON without the `_aws` block.
   DELAY '00:02:00'; ROLLBACK"` does the same.
 - Add your own targets and secrets to `targets.yaml`. `${NAME:-default}`
   is replaced with environment variables.
-- Try custom queries under `querySets:` in `targets.yaml` and name them in a
-  target's `querySets` field; `local-postgres` runs the `example` set. They
-  stand in for sets kept in S3 or SSM (see the main README).
+- Try custom queries under `querySets:` in `targets.yaml`, keyed by target ID
+  and then parameter name. They stand in for the parameters under
+  `/database-collector/query-sets/<target id>/` (see the main README).
+  `local-postgres` has one working query and one that fails on purpose, to
+  show the `QueryError` line with its `ErrorType`.
 
 ## Clean up
 

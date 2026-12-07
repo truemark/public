@@ -227,8 +227,10 @@ class CollectorTest {
     assertEquals(new Collector.Result("db1", true, 0, 1), result);
     List<JsonNode> out = json();
     assertEquals("Query skipped", out.get(0).get("message").asText());
-    assertEquals(1, out.get(1).get("Up").asInt());
-    assertEquals(1, out.get(1).get("QueryErrors").asInt());
+    assertEquals("OutOfTime", out.get(1).get("ErrorType").asText());
+    assertEquals("by_state", out.get(1).get("Query").asText());
+    assertEquals(1, out.get(2).get("Up").asInt());
+    assertEquals(1, out.get(2).get("QueryErrors").asInt());
   }
 
   @Test
@@ -271,8 +273,11 @@ class CollectorTest {
     List<JsonNode> out = json();
     assertEquals("broken", out.get(0).get("Query").asText());
     assertEquals("ERROR", out.get(0).get("level").asText());
-    assertEquals(5, out.get(1).get("Ok").asInt());
-    assertEquals(1, out.get(2).get("QueryErrors").asInt());
+    assertTrue(out.get(0).has("ErrorType"));
+    assertEquals("broken", out.get(1).get("Query").asText());
+    assertEquals(1, out.get(1).get("QueryError").asInt());
+    assertEquals(5, out.get(2).get("Ok").asInt());
+    assertEquals(1, out.get(3).get("QueryErrors").asInt());
 
     // A query that fails on its own, here a missing table, does not cost a reconnect.
     collector.collect(EVENT, DEADLINE);
@@ -319,69 +324,118 @@ class CollectorTest {
   }
 
   @Test
-  void runsCustomQuerySetsAlongsideBuiltInQueries() throws Exception {
+  void runsCustomQueriesKeptForTheTarget() throws Exception {
+    List<String> asked = new ArrayList<>();
     querySets =
         new QuerySets(
-            Map.of(
-                QuerySets.Source.SSM,
-                name ->
-                    """
-                    - name: every_minute
-                      sql: SELECT 7 AS n
-                      metrics: [{column: n, name: Seven}]
-                    - name: not_due
-                      interval: 7m
-                      sql: SELECT 8 AS n
-                      metrics: [{column: n, name: Eight}]
-                    """),
+            (targetId, limit) -> {
+              asked.add(targetId);
+              return List.of(
+                  new QuerySets.Parameter(
+                      "orders",
+                      """
+                      - name: every_minute
+                        sql: SELECT 7 AS n
+                        metrics: [{column: n, name: Seven}]
+                      - name: not_due
+                        interval: 7m
+                        sql: SELECT 8 AS n
+                        metrics: [{column: n, name: Eight}]
+                      """));
+            },
             Duration.ofMinutes(5),
             Duration.ofMinutes(1),
             10,
             CLOCK);
-    Map<String, Object> event = new java.util.HashMap<>(EVENT);
-    event.put("querySets", "orders");
 
     // Epoch minute 1440 is not divisible by 7, so only the first custom query is due.
-    Collector.Result result = collector("Test", h2(), QUERIES).collect(event, DEADLINE);
+    Collector.Result result = collector("Test", h2(), QUERIES).collect(EVENT, DEADLINE);
 
+    assertEquals(List.of("db1"), asked);
     assertEquals(new Collector.Result("db1", true, 2, 0), result);
     JsonNode custom = json().stream().filter(line -> line.has("Seven")).findFirst().orElseThrow();
     assertEquals("orders/every_minute", custom.get("Query").asText());
     assertFalse(lines.stream().anyMatch(line -> line.contains("Eight")));
   }
 
-  @Test
-  void reportsUnavailableQuerySetAndKeepsGoing() throws Exception {
-    Map<String, Object> event = new java.util.HashMap<>(EVENT);
-    event.put("querySets", "ssm:missing bad:name");
-
-    Collector.Result result = collector("Test", h2(), QUERIES).collect(event, DEADLINE);
-
-    // Both sets fail; the built-in query still runs.
-    assertEquals(new Collector.Result("db1", true, 1, 2), result);
-    List<JsonNode> errors =
-        json().stream().filter(line -> "ERROR".equals(line.path("level").asText())).toList();
-    assertEquals(2, errors.size());
-    assertEquals("ssm:missing", errors.get(0).get("Query").asText());
-    assertEquals("Query set unavailable", errors.get(0).get("message").asText());
-    assertEquals("bad:name", errors.get(1).get("Query").asText());
-    assertEquals(2, json().getLast().get("QueryErrors").asInt());
+  private List<JsonNode> queryErrors() throws Exception {
+    return json().stream().filter(line -> line.has("QueryError")).toList();
   }
 
   @Test
-  void skipsQuerySetsBeyondTheLimit() {
-    Map<String, Object> event = new java.util.HashMap<>(EVENT);
-    List<String> names = new ArrayList<>();
-    for (int i = 0; i <= QuerySets.MAX_PER_TARGET; i++) {
-      names.add("set" + i);
-    }
-    event.put("querySets", names);
+  void reportsEachBrokenCustomQueryAsAMetricAndKeepsGoing() throws Exception {
+    querySets =
+        new QuerySets(
+            (targetId, limit) ->
+                List.of(
+                    new QuerySets.Parameter(
+                        "orders",
+                        """
+                        - name: invalid
+                          sql: SELECT 1 AS n
+                        - name: missing_table
+                          sql: SELECT n FROM missing_table
+                          metrics: [{column: n, name: Missing}]
+                        - name: wrong_column
+                          sql: SELECT 1 AS m
+                          metrics: [{column: n, name: Wrong}]
+                        - name: works
+                          sql: SELECT 9 AS n
+                          metrics: [{column: n, name: Nine}]
+                        """)),
+            Duration.ofMinutes(5),
+            Duration.ofMinutes(1),
+            10,
+            CLOCK);
 
-    Collector.Result result = collector("Test", h2(), QUERIES).collect(event, DEADLINE);
+    Collector.Result result = collector("Test", h2(), QUERIES).collect(EVENT, DEADLINE);
 
-    // No source is configured, so every set fails; the one beyond the limit is not even tried.
-    assertEquals(QuerySets.MAX_PER_TARGET + 1, result.errors());
-    assertTrue(lines.stream().anyMatch(line -> line.contains("Query set skipped")));
+    assertEquals(new Collector.Result("db1", true, 2, 3), result);
+    assertTrue(lines.stream().anyMatch(line -> line.contains("\"Nine\":9")));
+    List<String> errors =
+        queryErrors().stream()
+            .map(line -> line.get("Query").asText() + " " + line.get("ErrorType").asText())
+            .toList();
+    assertEquals(
+        List.of(
+            "orders/invalid InvalidDefinition",
+            // H2 has SQLStates of its own; QueryErrorTypeTest covers the real engines'.
+            "orders/missing_table Other",
+            "orders/wrong_column MissingColumn"),
+        errors);
+    JsonNode directive = queryErrors().getFirst().get("_aws").get("CloudWatchMetrics").get(0);
+    assertEquals("[[\"Target\",\"Query\",\"ErrorType\"]]", directive.get("Dimensions").toString());
+    assertEquals(1, queryErrors().getFirst().get("QueryError").asInt());
+
+    JsonNode log =
+        json().stream()
+            .filter(line -> "orders/missing_table".equals(line.path("Query").asText()))
+            .filter(line -> "ERROR".equals(line.path("level").asText()))
+            .findFirst()
+            .orElseThrow();
+    assertTrue(log.has("sqlState"));
+    assertTrue(log.has("vendorCode"));
+    assertEquals(3, json().getLast().get("QueryErrors").asInt());
+  }
+
+  @Test
+  void reportsUnreadableParametersAndKeepsGoing() throws Exception {
+    querySets =
+        new QuerySets(
+            (targetId, limit) -> {
+              throw new IllegalStateException("AccessDeniedException");
+            },
+            Duration.ofMinutes(5),
+            Duration.ofMinutes(1),
+            10,
+            CLOCK);
+
+    Collector.Result result = collector("Test", h2(), QUERIES).collect(EVENT, DEADLINE);
+
+    assertEquals(new Collector.Result("db1", true, 1, 1), result);
+    JsonNode error = queryErrors().getFirst();
+    assertEquals(QuerySets.ALL, error.get("Query").asText());
+    assertEquals("ParameterUnavailable", error.get("ErrorType").asText());
   }
 
   @Test

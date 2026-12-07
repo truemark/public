@@ -33,6 +33,8 @@
   sql: |
     SELECT
       coalesce(max(extract(epoch FROM now() - xact_start)), 0) AS longest_transaction,
+      coalesce(max(extract(epoch FROM now() - query_start)) FILTER (WHERE state = 'active'), 0)
+        AS longest_statement,
       coalesce(max(extract(epoch FROM now() - state_change))
         FILTER (WHERE state LIKE 'idle in transaction%'), 0) AS longest_idle_in_transaction,
       count(*) FILTER (WHERE wait_event_type = 'Lock') AS blocked
@@ -40,6 +42,7 @@
     WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()
   metrics:
     - {column: longest_transaction, name: LongestTransactionSeconds, unit: Seconds}
+    - {column: longest_statement, name: LongestStatementSeconds, unit: Seconds}
     - {column: longest_idle_in_transaction, name: LongestIdleInTransactionSeconds, unit: Seconds}
     - {column: blocked, name: BlockedSessions, unit: Count}
 

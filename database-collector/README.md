@@ -58,9 +58,8 @@ pnpm --filter "database-collector-*" test
 
 The installer chooses the VPC and the subnets the collector function runs in.
 The subnets need a route to the monitored databases and to the Secrets Manager
-API (through a NAT gateway or a VPC interface endpoint). To use custom query
-sets they also need a route to S3 (a gateway endpoint is enough) or to SSM,
-depending on where the sets are kept.
+API (through a NAT gateway or a VPC interface endpoint). To use custom
+queries they also need a route to the SSM API.
 
 ```bash
 cd database-collector/cdk
@@ -77,60 +76,104 @@ pnpm cdk deploy \
 | `databaseUser`     | no       | `database_collector`          | Database user for IAM authentication.                           |
 | `roleName`         | no       | `database-collector-<region>` | Name of the collector's IAM role.                               |
 | `metricsNamespace` | no       | `DatabaseCollector`           | CloudWatch namespace for metrics. Empty: logs only, no metrics. |
-| `querySetParameterPath` | no  | `/database-collector/query-sets` | SSM path query sets are read from (the default source).      |
-| `querySetsDir`     | no       |                               | Local folder whose `*.yaml` files are uploaded as query sets on every deploy (reference them as `s3:<name>`). |
+| `querySetParameterPath` | no  | `/database-collector/query-sets` | SSM path custom queries are read from.                   |
 
-The stack outputs the collector's role ARN, security group ID, query set
-bucket name and query set parameter path. Allow the security group in each
+The stack outputs the collector's role ARN, security group ID and query set
+parameter path. Allow the security group in each
 monitored database's security group.
 
-## Database access
+## Database user
 
-The collector logs in as a dedicated, read-only monitoring user. On
-PostgreSQL, MySQL and MariaDB it makes every session read-only as well, so a
-query cannot change data. Oracle and SQL Server have no such session setting,
-so there the monitoring user must only be granted read access, as below.
+The collector logs in to every database as a dedicated monitoring user,
+`database_collector` by default. Create it before tagging the database. It
+only needs to read server state, never table data. On PostgreSQL, MySQL and
+MariaDB the collector also makes every session read-only, so a query cannot
+change data even if the user could. Oracle and SQL Server have no such session
+setting, so there the user must be granted nothing beyond what is listed
+here.
 
-### IAM authentication
+| Engine | Privileges | How it logs in |
+|---|---|---|
+| PostgreSQL | `pg_monitor` | IAM or secret |
+| MySQL, MariaDB | `PROCESS`, `SHOW VIEW` on `*.*` | IAM or secret |
+| Oracle | `CREATE SESSION`, `SELECT_CATALOG_ROLE` | secret |
+| SQL Server | `VIEW SERVER STATE`, `VIEW ANY DEFINITION` | secret |
 
-The collector's role may request IAM authentication tokens for the database
-user above on any RDS instance in the account and region. A database only
-accepts them after an administrator creates that user. IAM authentication is
-available for PostgreSQL, MySQL and MariaDB.
+Run the statements below as the instance's master user. Without these
+privileges the user can still log in, but queries either see only its own
+session and quietly report zeros, or fail with a `QueryError` of
+`PermissionDenied`. So check the grants with the query given for each engine.
 
-PostgreSQL:
+### Choosing IAM or a secret
+
+- **IAM authentication** (PostgreSQL, MySQL and MariaDB) needs no password.
+  The instance must have IAM database authentication turned on. The
+  collector's role may request tokens for the `database_collector` user on any
+  RDS instance in the account and region (deploy with `-c databaseUser=` to
+  use another name). A database only accepts a token once the user exists
+  with the IAM statements below. Leave the `database-collector:secret` tag
+  off.
+- **A Secrets Manager secret** works on every engine and is required on
+  Oracle and SQL Server, where RDS offers no IAM database authentication. See
+  [Secrets](#secrets).
+
+### PostgreSQL
+
+With IAM authentication:
 
 ```sql
 CREATE USER database_collector;
 GRANT rds_iam, pg_monitor TO database_collector;
 ```
 
-MySQL and MariaDB:
+With a secret:
+
+```sql
+CREATE USER database_collector WITH PASSWORD '<password>';
+GRANT pg_monitor TO database_collector;
+```
+
+Do not grant `rds_iam` to a user that logs in with a password: once a user
+has `rds_iam`, RDS only accepts IAM tokens for it.
+
+`pg_monitor` lets the user see every session in `pg_stat_activity` and read
+database sizes. `DeadTuples` and `LiveTuples` cover the database the
+collector connects to, `postgres` unless the `database-collector:database`
+tag names another; the user needs `CONNECT` on it, which `PUBLIC` has by
+default.
+
+To check, log in as `database_collector` and run
+`SELECT pg_has_role('pg_monitor', 'MEMBER');`. It should return `t`.
+
+### MySQL and MariaDB
+
+With IAM authentication:
 
 ```sql
 CREATE USER 'database_collector'@'%' IDENTIFIED WITH AWSAuthenticationPlugin AS 'RDS';
 GRANT PROCESS, SHOW VIEW ON *.* TO 'database_collector'@'%';
 ```
 
-`PROCESS` lets the user see other users' sessions and transactions. `SHOW VIEW`
-makes every schema's tables visible in `information_schema`, which
-`SchemaSizeBytes` needs, without allowing the user to read their rows.
+With a secret:
 
-### Secrets
+```sql
+CREATE USER 'database_collector'@'%' IDENTIFIED BY '<password>';
+GRANT PROCESS, SHOW VIEW ON *.* TO 'database_collector'@'%';
+```
 
-Otherwise the collector reads the user name and password from a Secrets
-Manager secret in the JSON format RDS uses (`username`, `password`, and
-optionally `engine`, `host`, `port`, `dbname`). The collector's role can only
-read secrets tagged `database-collector:enabled` or `database-collector:allow`
-with the value `true`. A secret encrypted with a customer managed KMS key
-also needs that key to allow the role to decrypt.
+`PROCESS` lets the user see other users' sessions and transactions and the
+InnoDB metrics. `SHOW VIEW` makes every schema's tables visible in
+`information_schema`, which `SchemaSizeBytes` needs, without letting the user
+read their rows. The user needs no privilege on any schema; it connects to
+`information_schema` by default.
 
-The same `pg_monitor` role, or `PROCESS` and `SHOW VIEW` privileges, are needed.
-Oracle and SQL Server only support secrets, because RDS does not offer IAM
-database authentication for them.
+To check, log in as `database_collector` and run `SHOW GRANTS;`. It should
+list `PROCESS, SHOW VIEW ON *.*`.
 
-Oracle, connected to the database (the PDB, for a multitenant instance) the
-collector logs in to:
+### Oracle
+
+Connect to the database the collector logs in to (the PDB, for a
+multitenant instance) and run:
 
 ```sql
 CREATE USER database_collector IDENTIFIED BY "<password>";
@@ -139,19 +182,60 @@ GRANT CREATE SESSION, SELECT_CATALOG_ROLE TO database_collector;
 
 `SELECT_CATALOG_ROLE` gives read access to the `v$` and `dba_` views the
 built-in queries use, and no access to table data. On RDS the master user can
-grant it.
+grant it. Set `dbname` in the secret (or the `database-collector:database`
+tag) to the service name, `ORCL` by default.
 
-SQL Server:
+To check, log in as `database_collector` and run
+`SELECT count(*) FROM v$session;`. It should return a count, not ORA-00942.
+
+### SQL Server
 
 ```sql
 CREATE LOGIN database_collector WITH PASSWORD = '<password>';
 GRANT VIEW SERVER STATE, VIEW ANY DEFINITION TO database_collector;
 ```
 
-`VIEW SERVER STATE` lets the login see other sessions, transactions and
-requests; without it the queries only see the collector's own session and
-report zeros. `VIEW ANY DEFINITION` is needed for `DatabaseSizeBytes`. The
-login connects to `master` as `guest` and needs no database user.
+`VIEW SERVER STATE` lets the login see other sessions, transactions,
+requests and log usage. Without it the queries only see the collector's own
+session and report zeros. `VIEW ANY DEFINITION` is needed for
+`DatabaseSizeBytes`. The login connects to `master` as `guest` and needs no
+database user for the built-in queries.
+
+To check, log in as `database_collector` and run
+`SELECT HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE');`. It should
+return `1`.
+
+### Privileges for custom queries
+
+[Custom queries](#custom-queries) run as the same user, so it needs `SELECT`
+on whatever they read, and nothing more:
+
+| Engine | Example |
+|---|---|
+| PostgreSQL | `GRANT USAGE ON SCHEMA orders TO database_collector;` then `GRANT SELECT ON orders.orders TO database_collector;`, in the database the collector connects to |
+| MySQL, MariaDB | `GRANT SELECT ON orders.orders TO 'database_collector'@'%';` |
+| Oracle | `GRANT SELECT ON app.orders TO database_collector;` |
+| SQL Server | In the database: `CREATE USER database_collector FOR LOGIN database_collector;` then `GRANT SELECT ON dbo.orders TO database_collector;`. Name the table as `app.dbo.orders` in the query, because the collector connects to `master`. |
+
+A missing privilege shows up as a `QueryError` with `ErrorType`
+`PermissionDenied` (see [Query errors](#query-errors)).
+
+### Secrets
+
+A secret holds the user name and password in the JSON format RDS uses:
+`username`, `password`, and optionally `engine`, `host`, `port` and `dbname`.
+Point a tagged RDS instance at it with the `database-collector:secret` tag,
+and tag the secret `database-collector:allow` = `true`. Alternatively, tag the
+secret itself `database-collector:enabled` = `true`; it must then also
+contain `engine` and `host`.
+
+```json
+{"username": "database_collector", "password": "<password>", "engine": "postgres", "host": "orders.abc123.us-east-2.rds.amazonaws.com"}
+```
+
+The collector's role can only read secrets tagged `database-collector:enabled`
+or `database-collector:allow` with the value `true`. A secret encrypted with
+a customer managed KMS key also needs that key to allow the role to decrypt.
 
 ### TLS
 
@@ -172,19 +256,29 @@ metric in the `DatabaseCollector` namespace. Every metric has a `Target`
 dimension identifying the database; some have one more, shown below. Deploy
 with `-c metricsNamespace=` (empty) to keep the logs but publish no metrics.
 
+The built-in metrics cover what RDS does not already publish to CloudWatch.
+CPU, memory, storage, IOPS, `DatabaseConnections`, `ReplicaLag`, and on
+PostgreSQL `MaximumUsedTransactionIDs` and replication slot lag, come from RDS
+itself and are not repeated here. Per-table and per-query metrics are left
+out because they would create a metric for every table; add them as
+[custom queries](#custom-queries) where needed.
+
 | Metric | Engines | Extra dimension | Every |
 |---|---|---|---|
 | `Up` (1 when the collector could log in, otherwise 0) | all | | 1 min |
 | `ConnectMillis`, `CollectMillis`, `QueryErrors` | all | | 1 min |
+| `QueryError` (1 per failed query) | all | `Query`, `ErrorType` | when a query fails |
 | `Sessions` | all | `State` | 1 min |
 | `ConnectionsUsedPercent` | all | | 1 min |
 | `LongestTransactionSeconds` | all | | 1 min |
-| `LongestStatementSeconds` | MySQL, MariaDB, Oracle, SQL Server | | 1 min |
-| `LongestIdleInTransactionSeconds` | PostgreSQL, SQL Server | | 1 min |
+| `LongestStatementSeconds` | all | | 1 min |
+| `LongestIdleInTransactionSeconds` | all | | 1 min |
 | `BlockedSessions` | PostgreSQL, Oracle, SQL Server | | 1 min |
 | `BlockedTransactions` | MySQL, MariaDB | | 1 min |
+| `HistoryListLength` | MySQL, MariaDB | | 1 min |
 | `DeadTuples`, `LiveTuples` | PostgreSQL | | 5 min |
 | `TablespaceUsedBytes`, `TablespaceUsedPercent` | Oracle | `TablespaceName` | 5 min |
+| `LogUsedPercent` | SQL Server | `DatabaseName` | 5 min |
 | `DatabaseSizeBytes` | PostgreSQL, SQL Server | `DatabaseName` | 15 min |
 | `SchemaSizeBytes` | MySQL, MariaDB | `SchemaName` | 15 min |
 
@@ -192,6 +286,15 @@ with `-c metricsNamespace=` (empty) to keep the logs but publish no metrics.
 to (`postgres` unless set with the `database` tag or event field).
 `SchemaSizeBytes` on MySQL 8 comes from cached table statistics, so it can be
 up to `information_schema_stats_expiry` (default 1 day) old.
+
+`LongestStatementSeconds` is how long the oldest running statement has been
+running, and `LongestIdleInTransactionSeconds` how long the longest idle
+session with an open transaction has been idle. Such a session holds locks
+and, on PostgreSQL and MySQL, holds back vacuum or purge. `HistoryListLength`
+is the number of InnoDB undo records not yet purged; it grows while a long
+transaction holds purge back, and slows queries and grows the undo tablespace
+until it is purged. `LogUsedPercent` is how full each database's transaction
+log is; at 100% the database accepts no more writes.
 
 The `State` values are `active`, `idle`, `idle in transaction`,
 `idle in transaction (aborted)` and `other` on PostgreSQL; `active` and `idle`
@@ -208,86 +311,110 @@ the allocated size of the data files, without the log.
 A dimension whose value is NULL is reported as `"null"`. Each query keeps at
 most 100 rows; when a result is truncated a `WARN` log line says so.
 
-A database that cannot be reached, or a query that fails, is reported as
-`Up` = 0 or a `QueryErrors` count plus an `ERROR` log line. It does not fail
-the function.
+A database that cannot be reached is reported as `Up` = 0 plus an `ERROR`
+log line. It does not fail the function, and neither does a query that
+fails; see [Query errors](#query-errors).
+
+### Query errors
+
+Each query that produces no metrics, built-in or custom, writes a
+`QueryError` metric of 1 with the dimensions `Target`, `Query` and
+`ErrorType`, and an `ERROR` log line with the same fields plus `error` (the
+message), `sqlState` and `vendorCode` (for SQL errors). `QueryErrors` is the
+total for the run. The other queries still run.
+
+| `ErrorType` | Meaning |
+|---|---|
+| `SyntaxError` | The database rejected the SQL. |
+| `PermissionDenied` | The collector's database user lacks a privilege the query needs. |
+| `MissingObject` | A table, view, column or function in the SQL does not exist. |
+| `MissingColumn` | The query ran, but its result has no column named under `dimensions` or `metrics`. |
+| `DataError` | A value could not be converted, for example text in a metric column. |
+| `Timeout` | The query ran longer than 10 seconds. |
+| `ConnectionError` | The connection failed during the query. |
+| `OutOfTime` | The run ran out of time before the query could start. |
+| `InvalidDefinition` | The query's YAML is not valid, for example a missing `sql` or a bad `interval`. |
+| `ParameterUnavailable` | The parameters could not be read from Parameter Store. `Query` is `query-sets`. |
+| `LimitExceeded` | More than 50 parameters or 100 custom queries for one database. `Query` is `query-sets`. |
+| `Other` | Anything else; the log line has the details. |
+
+To be told when a custom query breaks, alarm on `QueryError` for that
+`Target`, `Query` and `ErrorType`, or on `QueryErrors` > 0 for the target.
+Since `QueryError` is only written when a query fails, treat missing data as
+not breaching.
 
 ## Custom queries
 
-Custom queries are grouped in query sets. A query set is a YAML list in the
-same format as the built-in queries in
+Custom queries are kept in SSM Parameter Store, under a path per database:
+
+```
+/database-collector/query-sets/<target id>/<parameter name>
+```
+
+`<target id>` is the database's `id` (the `Target` dimension), and the
+base path is the stack output `QuerySetParameterPath`. Every parameter under
+a database's path, at any depth, runs against that database. Nothing needs
+to be tagged or deployed: a parameter is picked up within about 5 minutes of
+being created or changed, and stops running within about 5 minutes of being
+deleted. A database whose ID cannot be part of a parameter name (only
+letters, digits, `_`, `.`, `-` and `/` can) has no custom queries.
+
+A parameter holds one query, or a YAML list of them, in the same format as
+the built-in queries in
 [`collector/src/main/resources/queries`](collector/src/main/resources/queries):
 
 ```yaml
-- name: order_backlog
-  interval: 15m
-  sql: |
-    SELECT status AS "Status", count(*) AS orders
-    FROM orders.orders
-    WHERE status IN ('pending', 'processing')
-    GROUP BY status
-  dimensions: [Status]
-  metrics:
-    - {column: orders, name: OrderBacklog, unit: Count}
+# backlog.yaml
+interval: 15m
+sql: |
+  SELECT status AS "Status", count(*) AS orders
+  FROM orders.orders
+  WHERE status IN ('pending', 'processing')
+  GROUP BY status
+dimensions: [Status]
+metrics:
+  - {column: orders, name: OrderBacklog, unit: Count}
+```
+
+```bash
+aws ssm put-parameter --type String --overwrite \
+  --name /database-collector/query-sets/orders-db/backlog \
+  --value file://backlog.yaml
 ```
 
 | Field | Description |
 |---|---|
-| `name` | Required. Logged as `<set>/<name>` in the `Query` field. |
+| `name` | Required in a list. Optional for a parameter that holds one query. |
 | `sql` | Required. Runs in a read-only session, as the collector's database user, with a 10 second timeout. |
 | `interval` | How often the query runs: minutes (`5`), or `15m`, `2h`, `1d`. Default 1 minute. |
 | `dimensions` | Result columns whose values become metric dimensions, in addition to `Target`. |
 | `metrics` | Result columns to publish: `column`, metric `name` and CloudWatch `unit` (default `None`). |
+
+A query is identified in the `Query` field of its metrics, logs and errors
+as `<parameter>/<name>`, where `<parameter>` is the parameter name relative
+to the database's path. A parameter holding one query without a `name` is
+identified by `<parameter>` alone, so the example above is `backlog`.
 
 The collector still runs every minute. Each run it executes the queries that
 are due: a query with interval *N* runs when the minutes since 1970-01-01
 UTC are divisible by *N*. So `1h` runs at minute 0 of every hour and `1d` at
 00:00 UTC. A run that fails or is skipped is not made up later.
 
+A database runs at most 50 parameters and 100 custom queries; the rest are
+reported as `LimitExceeded`. Use `String` or `SecureString` parameters (a
+`SecureString` with a customer managed KMS key also needs the key to allow
+the collector's role to decrypt). A standard parameter holds up to 4 KB, an
+advanced one 8 KB.
+
+A query that is not valid YAML or misses a required field is reported as a
+`QueryError` with `ErrorType` `InvalidDefinition` every run until it is
+fixed. The other queries in the same parameter still run. A failure to read
+the parameters is retried a minute later. See [Query errors](#query-errors).
+
 The database user needs whatever privileges the queries use, for example
 `SELECT` on the tables a query reads. Only the first 100 rows are used, and
 each distinct dimension value becomes a separate CloudWatch metric, so keep
 dimensions low in cardinality.
-
-### Where query sets are kept
-
-A set can live in either of two places. Which one is chosen per set, by its
-name:
-
-| Reference | Read from |
-|---|---|
-| `orders` or `ssm:orders` | SSM parameter `/database-collector/query-sets/orders` (stack output `QuerySetParameterPath`) |
-| `s3:orders` | `query-sets/orders.yaml` in the query set bucket (stack output `QuerySetBucketName`) |
-
-Names may contain letters, digits, `_` and `-`, and `.` or `/` between those
-(`s3:team/orders` is `query-sets/team/orders.yaml`). The collector can read
-nothing else from the bucket or Parameter Store.
-
-- **S3** suits sets kept in source control. Upload them with
-  `aws s3 cp orders.yaml s3://<bucket>/query-sets/orders.yaml`, or deploy with
-  `-c querySetsDir=<folder>` to upload a folder's `*.yaml` files on every
-  deploy. Reference them with the `s3:` prefix. Sets deleted from the folder stay in the bucket until removed by
-  hand. The bucket is versioned, so earlier versions of a set can be restored.
-  A set may be up to 64 KB.
-- **SSM Parameter Store** suits small sets edited in the console. Create a
-  `String` or `SecureString` parameter (a `SecureString` with a customer
-  managed KMS key also needs the key to allow the collector's role to
-  decrypt). A standard parameter holds up to 4 KB, an advanced one 8 KB.
-
-Sets are cached for 5 minutes, so a change takes effect within about 5
-minutes. A set that cannot be read or parsed is logged as an `ERROR` with the
-message `Query set unavailable`, counted in `QueryErrors`, and tried again a
-minute later; the other queries still run.
-
-### Choosing query sets for a database
-
-Name up to 10 sets, separated by spaces, in the
-`database-collector:query-sets` tag (tag values cannot contain commas), or in
-the `querySets` field when invoking the collector by hand:
-
-```
-database-collector:query-sets = billing s3:orders
-```
 
 ## Invoking the collector
 
@@ -311,7 +438,6 @@ collector function with an event describing one database:
 | `port`, `database` | Default to the engine's port, and to `postgres`, `information_schema`, `ORCL` (Oracle service name) or `master`. |
 | `username` | Required for IAM authentication; otherwise read from the secret. |
 | `tls` | `verify` (default), `encrypt` (no certificate check) or `off`. |
-| `querySets` | Custom query sets to run as well, separated by spaces or commas, or a list. See [Custom queries](#custom-queries). |
 
 ## Tags
 
@@ -325,4 +451,3 @@ not supported yet.
 | `database-collector:allow`      | On a secret named by the tag above: set to `true` so the collector may read it. |
 | `database-collector:username`   | RDS only. Database user for IAM authentication.                |
 | `database-collector:database`   | RDS only. Database name to connect to.                         |
-| `database-collector:query-sets` | Custom query sets to run in addition to the built-in queries, separated by spaces. See [Custom queries](#custom-queries). |
