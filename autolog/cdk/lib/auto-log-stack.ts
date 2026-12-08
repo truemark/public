@@ -12,7 +12,7 @@ export class AutoLogStack extends ExtendedStack {
     super(scope, id, props);
     new AutoLogConstruct(this, 'AutoLog');
     this.name = this.outputParameter('Name', globals.NAME);
-    this.version = this.outputParameter('Version', globals.NAME);
+    this.version = this.outputParameter('Version', globals.VERSION);
     this.url = this.outputParameter('Url', globals.URL);
   }
 }
