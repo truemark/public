@@ -7,9 +7,8 @@ written as structured logs that carry metric data.
 
 > **Status: in development.** The collector connects to PostgreSQL, MySQL,
 > MariaDB, Oracle and SQL Server and writes metrics, including
-> [custom queries](#custom-queries). The registrar does not create schedules
-> yet, so for now the collector only runs when invoked by hand (see
-> [Invoking the collector](#invoking-the-collector)).
+> [custom queries](#custom-queries). Tagging an RDS instance or a secret
+> schedules collection from it (see [Tags](#tags)).
 
 ## How it works
 
@@ -418,8 +417,9 @@ dimensions low in cardinality.
 
 ## Invoking the collector
 
-Until the registrar creates schedules, invoke the `live` alias of the
-collector function with an event describing one database:
+The schedules invoke the `live` alias of the collector function with an
+event describing one database. To collect from a database that is not
+tagged, or to test a change, invoke the alias by hand with such an event:
 
 ```json
 {
@@ -451,3 +451,27 @@ not supported yet.
 | `database-collector:allow`      | On a secret named by the tag above: set to `true` so the collector may read it. |
 | `database-collector:username`   | RDS only. Database user for IAM authentication.                |
 | `database-collector:database`   | RDS only. Database name to connect to.                         |
+
+A tagged database is scheduled within a minute or so of the tag change, and
+its schedule removed when the `enabled` tag is removed or no longer `true`.
+Every hour the schedules are also reconciled with the tags, which catches
+missed tag events, deleted instances and instances that had no endpoint yet
+when they were tagged. The value must be exactly `true`.
+
+The schedules are kept in the EventBridge Scheduler group
+`<stack name>-<region>`, one per database, named after the instance or secret.
+Changes to them are logged by the registrar function. Do not edit them by
+hand: the hourly reconcile overwrites or deletes them.
+
+An RDS instance is collected from as follows:
+
+- With `database-collector:secret`: logs in with that secret. The user name
+  comes from the secret unless `database-collector:username` is set.
+- Without it: logs in with IAM authentication as
+  `database-collector:username`, or the deployment's database user
+  (`database_collector` by default).
+- Instances whose engine the collector does not support, such as DocumentDB
+  or Neptune, are skipped even when tagged.
+
+A secret tagged `database-collector:enabled` is collected from using the
+connection details in the secret, and its name is the `Target` dimension.

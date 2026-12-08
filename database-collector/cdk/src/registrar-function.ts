@@ -1,4 +1,5 @@
 import {join} from 'node:path';
+import {Duration} from 'aws-cdk-lib';
 import {Runtime} from 'aws-cdk-lib/aws-lambda';
 import type {Construct} from 'constructs';
 import {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
@@ -26,6 +27,8 @@ export class RegistrarFunction extends ExtendedNodejsFunction {
       handler: 'handler',
       esm: true,
       memorySize: 512,
+      // A reconcile makes several API calls per tagged database.
+      timeout: Duration.minutes(5),
       environment: props.environment,
     });
   }

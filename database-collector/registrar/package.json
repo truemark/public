@@ -21,6 +21,9 @@
     "watch": "tsc -w"
   },
   "devDependencies": {
+    "@aws-sdk/client-rds": "catalog:",
+    "@aws-sdk/client-resource-groups-tagging-api": "catalog:",
+    "@aws-sdk/client-scheduler": "catalog:",
     "@biomejs/biome": "catalog:",
     "@types/aws-lambda": "catalog:",
     "@types/node": "catalog:",
