@@ -141,4 +141,16 @@ describe('DatabaseCollectorStack', () => {
       ScheduleExpression: 'rate(1 hour)',
     });
   });
+
+  test('registrar defaults IAM logins to the database user', () => {
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Timeout: 300,
+      Environment: {
+        Variables: Match.objectLike({
+          TAG_PREFIX: 'database-collector:',
+          DATABASE_USER: 'database_collector',
+        }),
+      },
+    });
+  });
 });

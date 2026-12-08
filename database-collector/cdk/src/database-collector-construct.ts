@@ -103,9 +103,10 @@ export class DatabaseCollector extends Construct {
       allowAllOutbound: true,
     });
 
+    const databaseUser = props.databaseUser ?? 'database_collector';
     this.collectorRole = new CollectorRole(this, 'CollectorRole', {
       roleName: props.roleName ?? `database-collector-${stack.region}`,
-      databaseUser: props.databaseUser ?? 'database_collector',
+      databaseUser,
       tagPrefix,
     });
 
@@ -156,6 +157,7 @@ export class DatabaseCollector extends Construct {
     this.registrarFunction = new RegistrarFunction(this, 'RegistrarFunction', {
       environment: {
         TAG_PREFIX: tagPrefix,
+        DATABASE_USER: databaseUser,
         SCHEDULE_GROUP_NAME: scheduleGroup.ref,
         SCHEDULER_ROLE_ARN: schedulerRole.roleArn,
         COLLECTOR_FUNCTION_ARN: this.collectorFunction.alias.functionArn,
