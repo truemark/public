@@ -224,3 +224,92 @@ describe('AutoAlarm stack', () => {
     expect(caps).toEqual([10, 10, 20]);
   });
 });
+
+/**
+ * The test stack has no fixed environment, so a name that includes the account
+ * and region is an Fn::Join over references. This renders it as one string,
+ * with each reference written as <AWS::AccountId> or <AWS::Region>.
+ */
+function renderName(value: unknown): string {
+  if (typeof value === 'string') return value;
+  const join = (value as {'Fn::Join': [string, unknown[]]})['Fn::Join'];
+  return join[1]
+    .map((part) =>
+      typeof part === 'string' ? part : `<${(part as {Ref: string}).Ref}>`,
+    )
+    .join(join[0]);
+}
+
+const ENVIRONMENT = '<AWS::AccountId>-<AWS::Region>';
+
+describe('AutoAlarm handler function logs', () => {
+  const FUNCTION_IDS = [
+    'mainFunction',
+    'SQSHandlerFunction',
+    'ReAlarmProducerFunction',
+    'ConsumerFunction',
+    'ReAlarmTagEventFunction',
+  ];
+
+  test('each function logs to its own log group, named for the account, region and function', () => {
+    const names = Object.values(
+      template.findResources('AWS::Logs::LogGroup'),
+    ).map((logGroup) => renderName(logGroup.Properties?.LogGroupName));
+    expect(names.length).toBe(FUNCTION_IDS.length);
+    expect(new Set(names).size).toBe(names.length);
+    for (const id of FUNCTION_IDS) {
+      // The role policies only allow writes under /aws/lambda/.
+      const pattern = new RegExp(
+        `^/aws/lambda/AutoAlarmTest-${id}-${ENVIRONMENT}-[0-9A-F]{8}$`,
+      );
+      expect(names.filter((name) => pattern.test(name))).toHaveLength(1);
+    }
+    // Guards against the library default, whose suffix is the first 8
+    // characters of the stack path and so is the same for every function.
+    const suffixes = names.map((name) => name.slice(-8));
+    expect(new Set(suffixes).size).toBe(names.length);
+  });
+
+  test('each function counts error lines on a metric of its own', () => {
+    const filters = Object.values(
+      template.findResources('AWS::Logs::MetricFilter'),
+    );
+    expect(filters.length).toBe(FUNCTION_IDS.length);
+    const metricNames: string[] = [];
+    for (const filter of filters) {
+      expect(filter.Properties.FilterPattern).toBe(
+        '%ERROR|\\x22level\\x22:[56]0%',
+      );
+      expect(filter.Properties.MetricTransformations).toHaveLength(1);
+      metricNames.push(
+        renderName(filter.Properties.MetricTransformations[0].MetricName),
+      );
+    }
+    expect(new Set(metricNames).size).toBe(metricNames.length);
+    for (const metricName of metricNames) {
+      expect(metricName).toMatch(
+        new RegExp(
+          `^AutoAlarmTest-[A-Za-z]+-${ENVIRONMENT}-[0-9A-F]{8}-CriticalLogCount$`,
+        ),
+      );
+    }
+  });
+
+  test('each log alarm watches the metric of exactly one function', () => {
+    const filterMetrics = Object.values(
+      template.findResources('AWS::Logs::MetricFilter'),
+    ).map((filter) =>
+      renderName(filter.Properties.MetricTransformations[0].MetricName),
+    );
+    const alarmMetrics = Object.values(
+      template.findResources('AWS::CloudWatch::Alarm'),
+    )
+      .filter((alarm) => alarm.Properties?.MetricName !== undefined)
+      .map((alarm) => renderName(alarm.Properties.MetricName))
+      .filter((metricName) => metricName.endsWith('CriticalLogCount'));
+    expect(alarmMetrics.sort()).toEqual(filterMetrics.sort());
+    // No alarm may be left on the metric that every truemark-cdk-lib function
+    // in the account shares.
+    expect(alarmMetrics).not.toContain('CriticalLogCount');
+  });
+});
