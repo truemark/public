@@ -37,7 +37,7 @@ export class MainFunction extends ExtendedNodejsFunction {
         DELIVERY_STREAM_ROLE_ARN: props.deliveryStreamRole.roleArn,
         DELIVERY_STREAM_LOG_GROUP_NAME: props.deliveryStreamLogGroupName,
         SUBSCRIPTION_FILTER_ROLE_ARN: props.subscriptionFilterRole.roleArn,
-        AUTOMATION_NAME: globals.NAME,
+        AUTOMATION_ID: globals.NAME,
         AUTOMATION_URL: globals.URL,
         LOG_LEVEL: props.logLevel,
         FIREHOSE_PROCESSOR_ARN: props.firehoseProcessorArn,

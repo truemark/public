@@ -30,17 +30,21 @@ export async function getLogGroupTags(
     }),
   );
   if (response.tags !== undefined) {
-    if (response.tags['autolog:disabled'] !== undefined) {
+    const disabled = response.tags['autolog:disabled'];
+    if (disabled?.toLowerCase() === 'true') {
       const tags: LogGroupTags = {
         dest: response.tags['autolog:dest'] || '',
-        disabled: response.tags['autolog:disabled'],
+        disabled,
       };
       log.trace().unknown('tags', tags).str('arn', arn).msg('Retrieved tags');
       return tags;
     }
+    // Any other value of autolog:disabled is not an override. Without a
+    // destination we return null so the caller removes the subscription.
     if (response.tags['autolog:dest'] !== undefined) {
       const tags: LogGroupTags = {
         dest: response.tags['autolog:dest'],
+        ...(disabled !== undefined ? {disabled} : {}),
       };
       log.trace().unknown('tags', tags).str('arn', arn).msg('Retrieved tags');
       return tags;
