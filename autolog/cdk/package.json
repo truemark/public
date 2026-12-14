@@ -18,6 +18,7 @@
     "watch": "tsc -w",
     "test": "vitest run",
     "clean": "rm -rf cdk.out && find ./bin ./lib -type f \\( -name \"*.js\" -o -name \"*.d.*\" -o -name \"*.map\" \\) -exec rm -f {} \\;",
+    "reset": "pnpm run clean && rm -rf node_modules",
     "cdk": "cdk",
     "fmt": "prettier --write ."
   },

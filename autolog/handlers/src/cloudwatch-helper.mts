@@ -17,8 +17,10 @@ export function parseLogGroupName(arn: string): string {
 }
 
 export interface LogGroupTags {
-  readonly dest: string;
+  readonly dest?: string;
   readonly disabled?: string;
+  readonly securitylake?: string;
+  readonly securitylakeclass?: string;
 }
 
 export async function getLogGroupTags(
@@ -29,24 +31,25 @@ export async function getLogGroupTags(
       resourceArn: arn,
     }),
   );
-  if (response.tags !== undefined) {
-    if (response.tags['autolog:disabled'] !== undefined) {
-      const tags: LogGroupTags = {
-        dest: response.tags['autolog:dest'] || '',
-        disabled: response.tags['autolog:disabled'],
-      };
-      log.trace().unknown('tags', tags).str('arn', arn).msg('Retrieved tags');
-      return tags;
-    }
-    if (response.tags['autolog:dest'] !== undefined) {
-      const tags: LogGroupTags = {
-        dest: response.tags['autolog:dest'],
-      };
-      log.trace().unknown('tags', tags).str('arn', arn).msg('Retrieved tags');
-      return tags;
-    }
+  const responseTags = response.tags;
+  if (responseTags === undefined) {
+    return null;
   }
-  return null;
+  const dest = responseTags['autolog:dest'];
+  const disabled = responseTags['autolog:disabled'];
+  const securitylake = responseTags['autolog:securitylake'];
+  const securitylakeclass = responseTags['autolog:securitylakeclass'];
+  if (
+    dest === undefined &&
+    disabled === undefined &&
+    securitylake === undefined &&
+    securitylakeclass === undefined
+  ) {
+    return null;
+  }
+  const tags: LogGroupTags = {dest, disabled, securitylake, securitylakeclass};
+  log.trace().unknown('tags', tags).str('arn', arn).msg('Retrieved tags');
+  return tags;
 }
 
 export interface GetSubscriptionFilterProps {
@@ -91,6 +94,7 @@ export async function getSubscriptionFilter(
 
 export interface CreateSubscriptionFilterProps {
   readonly logGroupName: string;
+  readonly filterName: string;
   readonly deliveryStreamArn: string;
   readonly roleArn: string;
 }
@@ -100,7 +104,7 @@ export async function createOrUpdateSubscriptionFilter(
 ): Promise<string> {
   const command = new PutSubscriptionFilterCommand({
     logGroupName: props.logGroupName,
-    filterName: 'AutoLog',
+    filterName: props.filterName,
     filterPattern: '',
     // filterPattern: '{$.all = *}',
     destinationArn: props.deliveryStreamArn,

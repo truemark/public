@@ -6,16 +6,25 @@ import {
   getSubscriptionFilter,
   LogGroupTags,
   parseLogGroupName,
-  untagResource,
 } from './cloudwatch-helper.mjs';
 import {
   createDeliveryStream,
+  createSecurityLakeDeliveryStream,
   getDeliveryStream,
   waitForDeliveryStreamActivation,
 } from './firehose-helper.mjs';
+import {
+  DEFAULT_OCSF_EVENT_CLASS,
+  isSupportedOcsfEventClass,
+  SUPPORTED_OCSF_EVENT_CLASSES,
+} from './ocsf/ocsf-event-classes.mjs';
+import {buildSecurityLakeDeliveryStreamName} from './security-lake-delivery-stream-name.mjs';
 import {Level} from '@nr1e/logging';
 
 const log = logging.getRootLogger();
+
+const DEST_FILTER_NAME = 'AutoLog';
+const SECURITY_LAKE_FILTER_NAME = 'AutoLogSecurityLake';
 
 interface TagEvent {
   source: string;
@@ -51,23 +60,17 @@ function isLogGroupEvent(event: unknown): event is LogGroupEvent {
   );
 }
 
-async function handleDeleteTagEvent(logGroupName: string) {
-  // If no tags exists, delete subscription filter
-  const details = await getSubscriptionFilter({
-    logGroupName,
-    filterName: 'AutoLog',
-  });
+async function teardownSubscriptionFilter(
+  logGroupName: string,
+  filterName: string,
+): Promise<void> {
+  const details = await getSubscriptionFilter({logGroupName, filterName});
   if (details !== null) {
-    // Only delete if the destination exists
-    await deleteSubscriptionFilter({
-      logGroupName,
-      filterName: 'AutoLog',
-    });
+    await deleteSubscriptionFilter({logGroupName, filterName});
   }
-  // TODO We need to check if we can delete the delivery stream which may be shared
 }
 
-interface HandleUpdateTagEventProps {
+interface HandleDestTagEventProps {
   logGroupName: string;
   tags: LogGroupTags;
   deliveryStreamRoleArn: string;
@@ -76,13 +79,13 @@ interface HandleUpdateTagEventProps {
   resourceArn: string;
 }
 
-async function handleUpdateTagEvent(props: HandleUpdateTagEventProps) {
-  // Check if the log group is explicitly disabled
-  const isDisabled = props.tags.disabled;
-
-  if (isDisabled?.toLowerCase() === 'true') {
-    await handleDeleteTagEvent(props.logGroupName);
-
+// Ships a log group's events to the overwatch-managed S3 bucket named by
+// the autolog:dest tag. Independent of handleSecurityLakeTagEvent — a log
+// group can have either, both, or neither configured.
+async function handleDestTagEvent(props: HandleDestTagEventProps) {
+  const isDisabled = props.tags.disabled?.toLowerCase() === 'true';
+  if (isDisabled) {
+    await teardownSubscriptionFilter(props.logGroupName, DEST_FILTER_NAME);
     log
       .info()
       .str('arn', props.resourceArn)
@@ -90,9 +93,15 @@ async function handleUpdateTagEvent(props: HandleUpdateTagEventProps) {
     return;
   }
 
-  const parts = props.tags.dest.split('/');
+  const dest = props.tags.dest;
+  if (dest === undefined) {
+    await teardownSubscriptionFilter(props.logGroupName, DEST_FILTER_NAME);
+    return;
+  }
+
+  const parts = dest.split('/');
   if (parts.length !== 2) {
-    log.error().str('dest', props.tags.dest).msg('Invalid destination');
+    log.error().str('dest', dest).msg('Invalid destination');
     return;
   }
   const bucketName = parts[0];
@@ -111,6 +120,73 @@ async function handleUpdateTagEvent(props: HandleUpdateTagEventProps) {
   details = await waitForDeliveryStreamActivation(name);
   await createOrUpdateSubscriptionFilter({
     logGroupName: props.logGroupName,
+    filterName: DEST_FILTER_NAME,
+    deliveryStreamArn: details.arn,
+    roleArn: props.subscriptionFilterStreamRoleArn,
+  });
+}
+
+interface HandleSecurityLakeTagEventProps {
+  logGroupName: string;
+  tags: LogGroupTags;
+  securityLakeDeliveryStreamRoleArn: string;
+  deliveryStreamLogGroupName: string;
+  subscriptionFilterStreamRoleArn: string;
+  securityLakeStagingBucketName: string;
+  securityLakeGlueDatabaseName: string;
+  resourceArn: string;
+}
+
+// Ships a log group's events, mapped to OCSF, to the staging bucket that
+// will later feed a Security Lake custom source. Independent of
+// handleDestTagEvent — see its comment.
+async function handleSecurityLakeTagEvent(
+  props: HandleSecurityLakeTagEventProps,
+) {
+  const enabled = props.tags.securitylake?.toLowerCase() === 'true';
+  if (!enabled) {
+    await teardownSubscriptionFilter(
+      props.logGroupName,
+      SECURITY_LAKE_FILTER_NAME,
+    );
+    return;
+  }
+
+  const rawClass = props.tags.securitylakeclass?.toUpperCase();
+  const eventClass =
+    rawClass !== undefined && isSupportedOcsfEventClass(rawClass)
+      ? rawClass
+      : DEFAULT_OCSF_EVENT_CLASS;
+  if (rawClass !== undefined && !isSupportedOcsfEventClass(rawClass)) {
+    log
+      .error()
+      .str('arn', props.resourceArn)
+      .str('securitylakeclass', rawClass)
+      .obj('supportedClasses', SUPPORTED_OCSF_EVENT_CLASSES)
+      .msg(
+        'Unsupported autolog:securitylakeclass value, falling back to default',
+      );
+  }
+
+  const name = buildSecurityLakeDeliveryStreamName(
+    props.logGroupName,
+    eventClass,
+  );
+  let details = await getDeliveryStream(name);
+  if (details === null) {
+    await createSecurityLakeDeliveryStream({
+      name,
+      logGroupName: props.deliveryStreamLogGroupName,
+      roleArn: props.securityLakeDeliveryStreamRoleArn,
+      stagingBucketName: props.securityLakeStagingBucketName,
+      glueDatabaseName: props.securityLakeGlueDatabaseName,
+      eventClass,
+    });
+  }
+  details = await waitForDeliveryStreamActivation(name);
+  await createOrUpdateSubscriptionFilter({
+    logGroupName: props.logGroupName,
+    filterName: SECURITY_LAKE_FILTER_NAME,
     deliveryStreamArn: details.arn,
     roleArn: props.subscriptionFilterStreamRoleArn,
   });
@@ -136,31 +212,77 @@ export async function handler(event: unknown): Promise<void> {
   if (deliveryStreamLogGroupName === undefined) {
     throw new Error('DELIVERY_STREAM_LOG_GROUP_NAME is required');
   }
+  const securityLakeDeliveryStreamRoleArn =
+    process.env.SECURITYLAKE_DELIVERY_STREAM_ROLE_ARN;
+  if (securityLakeDeliveryStreamRoleArn === undefined) {
+    throw new Error('SECURITYLAKE_DELIVERY_STREAM_ROLE_ARN is required');
+  }
+  const securityLakeStagingBucketName =
+    process.env.SECURITYLAKE_STAGING_BUCKET_NAME;
+  if (securityLakeStagingBucketName === undefined) {
+    throw new Error('SECURITYLAKE_STAGING_BUCKET_NAME is required');
+  }
+  const securityLakeGlueDatabaseName =
+    process.env.SECURITYLAKE_GLUE_DATABASE_NAME;
+  if (securityLakeGlueDatabaseName === undefined) {
+    throw new Error('SECURITYLAKE_GLUE_DATABASE_NAME is required');
+  }
 
   if (isTagEvent(event)) {
     log.trace().obj('event', event).msg('Received tag event');
     for (const resource of event.resources) {
+      let logGroupName: string;
+      let tags: LogGroupTags;
       try {
-        const logGroupName = parseLogGroupName(resource);
-        const tags = await getLogGroupTags(resource);
-        if (tags === null) {
-          await handleDeleteTagEvent(logGroupName);
-        } else {
-          await handleUpdateTagEvent({
-            logGroupName,
-            tags,
-            deliveryStreamRoleArn,
-            deliveryStreamLogGroupName,
-            subscriptionFilterStreamRoleArn,
-            resourceArn: resource,
-          });
-        }
+        logGroupName = parseLogGroupName(resource);
+        tags = (await getLogGroupTags(resource)) ?? {};
       } catch (e) {
         log
           .error()
           .err(e)
           .obj('event', event)
           .msg('Error occurred processing event');
+        continue;
+      }
+
+      // Each destination gets its own try/catch so a failure in one (e.g.
+      // the overwatch stream failing to activate) can't prevent the other
+      // from being reconciled — including tearing down a removed
+      // autolog:securitylake tag while autolog:dest is broken.
+      try {
+        await handleDestTagEvent({
+          logGroupName,
+          tags,
+          deliveryStreamRoleArn,
+          deliveryStreamLogGroupName,
+          subscriptionFilterStreamRoleArn,
+          resourceArn: resource,
+        });
+      } catch (e) {
+        log
+          .error()
+          .err(e)
+          .str('arn', resource)
+          .msg('Error occurred processing autolog:dest');
+      }
+
+      try {
+        await handleSecurityLakeTagEvent({
+          logGroupName,
+          tags,
+          securityLakeDeliveryStreamRoleArn,
+          deliveryStreamLogGroupName,
+          subscriptionFilterStreamRoleArn,
+          securityLakeStagingBucketName,
+          securityLakeGlueDatabaseName,
+          resourceArn: resource,
+        });
+      } catch (e) {
+        log
+          .error()
+          .err(e)
+          .str('arn', resource)
+          .msg('Error occurred processing autolog:securitylake');
       }
     }
   } else if (isLogGroupEvent(event)) {
