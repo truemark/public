@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {ExtendedApp} from 'truemark-cdk-lib/aws-cdk';
 import {AesSiemTemplateSource, AutoSocSiemStack} from './autosiem-stack.js';
+import {AutoSocSiemVerifiedAccessStack} from './verified-access-stack.js';
 
 function ctxBool(app: ExtendedApp, key: string): boolean | undefined {
   const raw = app.node.tryGetContext(key);
@@ -149,3 +150,45 @@ new AutoSocSiemStack(app, 'AutoSocSiem', {
   createStsVpcEndpoint: ctxBool(app, 'siemCreateStsVpcEndpoint'),
   createS3VpcEndpoint: ctxBool(app, 'siemCreateS3VpcEndpoint'),
 });
+
+// AutoSocSiemVerifiedAccess is a separate, independently deployed stack —
+// only synthesized when `vaVpcId` is set, so `cdk deploy AutoSocSiem` alone
+// (no Verified Access context) keeps working without the extra required
+// flags below.
+const vaVpcId = ctxString(app, 'vaVpcId');
+if (vaVpcId !== undefined) {
+  const vaOpenSearchTargetIpAddresses = ctxStringList(
+    app,
+    'vaOpenSearchTargetIpAddresses',
+  );
+  const vaCertificateArn = ctxString(app, 'vaCertificateArn');
+  const vaApplicationDomain = ctxString(app, 'vaApplicationDomain');
+  const vaEndpointDomainPrefix = ctxString(app, 'vaEndpointDomainPrefix');
+  if (
+    vaOpenSearchTargetIpAddresses === undefined ||
+    vaCertificateArn === undefined ||
+    vaApplicationDomain === undefined ||
+    vaEndpointDomainPrefix === undefined
+  ) {
+    throw new Error(
+      'AutoSocSiemVerifiedAccess: vaVpcId is set, so vaOpenSearchTargetIpAddresses, ' +
+        'vaCertificateArn, vaApplicationDomain, and vaEndpointDomainPrefix are all required.',
+    );
+  }
+  new AutoSocSiemVerifiedAccessStack(app, 'AutoSocSiemVerifiedAccess', {
+    vpcId: vaVpcId,
+    subnetIds: ctxStringList(app, 'vaSubnetIds'),
+    openSearchTargetIpAddresses: vaOpenSearchTargetIpAddresses,
+    openSearchPort: ctxNumber(app, 'vaOpenSearchPort'),
+    certificateArn: vaCertificateArn,
+    applicationDomain: vaApplicationDomain,
+    endpointDomainPrefix: vaEndpointDomainPrefix,
+    authorizedIdentityCenterGroupIds: ctxStringList(
+      app,
+      'vaAuthorizedIdentityCenterGroupIds',
+    ),
+    fipsEnabled: ctxBool(app, 'vaFipsEnabled'),
+    healthCheckHttpCodes: ctxString(app, 'vaHealthCheckHttpCodes'),
+    allowedCidr: ctxString(app, 'vaAllowedCidr'),
+  });
+}
