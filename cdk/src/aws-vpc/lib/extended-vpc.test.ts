@@ -1,17 +1,21 @@
 import {Match, Template} from 'aws-cdk-lib/assertions';
-import * as ec2 from 'aws-cdk-lib/aws-ec2';
+import {
+  IpAddresses,
+  type SubnetConfiguration,
+  SubnetType,
+} from 'aws-cdk-lib/aws-ec2';
 import {expect, test} from 'vitest';
 import {HelperTest} from '../../helper.test';
 import {ExtendedVpc} from './extended-vpc';
 
-const SUBNET_CONFIGURATION: ec2.SubnetConfiguration[] = [
+const SUBNET_CONFIGURATION: SubnetConfiguration[] = [
   {
     name: 'private',
-    subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS,
+    subnetType: SubnetType.PRIVATE_WITH_EGRESS,
     cidrMask: 19,
   },
-  {name: 'public', subnetType: ec2.SubnetType.PUBLIC, cidrMask: 22},
-  {name: 'intra', subnetType: ec2.SubnetType.PRIVATE_ISOLATED, cidrMask: 22},
+  {name: 'public', subnetType: SubnetType.PUBLIC, cidrMask: 22},
+  {name: 'intra', subnetType: SubnetType.PRIVATE_ISOLATED, cidrMask: 22},
 ];
 
 test('ExtendedVpc applies tags to the named subnet group only', () => {
@@ -19,7 +23,7 @@ test('ExtendedVpc applies tags to the named subnet group only', () => {
   new ExtendedVpc(stack, 'TestVpc', {
     maxAzs: 2,
     natGateways: 0,
-    ipAddresses: ec2.IpAddresses.cidr('10.0.0.0/16'),
+    ipAddresses: IpAddresses.cidr('10.0.0.0/16'),
     subnetConfiguration: SUBNET_CONFIGURATION,
     subnetGroupTags: {
       intra: {'kubernetes.io/role/internal-elb': '1'},
@@ -49,7 +53,7 @@ test('ExtendedVpc rejects tags for a subnet group that does not exist', () => {
     new ExtendedVpc(stack, 'TestVpc', {
       maxAzs: 2,
       natGateways: 0,
-      ipAddresses: ec2.IpAddresses.cidr('10.0.0.0/16'),
+      ipAddresses: IpAddresses.cidr('10.0.0.0/16'),
       subnetConfiguration: SUBNET_CONFIGURATION,
       subnetGroupTags: {
         // 'database' is not in SUBNET_CONFIGURATION.
@@ -64,7 +68,7 @@ test('ExtendedVpc attaches gateway endpoints to non-public groups by default', (
   const vpc = new ExtendedVpc(stack, 'TestVpc', {
     maxAzs: 2,
     natGateways: 0,
-    ipAddresses: ec2.IpAddresses.cidr('10.0.0.0/16'),
+    ipAddresses: IpAddresses.cidr('10.0.0.0/16'),
     subnetConfiguration: SUBNET_CONFIGURATION,
     createS3Endpoint: true,
     createDynamoDbEndpoint: true,
@@ -89,7 +93,7 @@ test('ExtendedVpc creates no gateway endpoints by default', () => {
   const vpc = new ExtendedVpc(stack, 'TestVpc', {
     maxAzs: 2,
     natGateways: 0,
-    ipAddresses: ec2.IpAddresses.cidr('10.0.0.0/16'),
+    ipAddresses: IpAddresses.cidr('10.0.0.0/16'),
     subnetConfiguration: SUBNET_CONFIGURATION,
   });
 
@@ -103,7 +107,7 @@ test('ExtendedVpc honors explicit gatewayEndpointSubnets', () => {
   new ExtendedVpc(stack, 'TestVpc', {
     maxAzs: 2,
     natGateways: 0,
-    ipAddresses: ec2.IpAddresses.cidr('10.0.0.0/16'),
+    ipAddresses: IpAddresses.cidr('10.0.0.0/16'),
     subnetConfiguration: SUBNET_CONFIGURATION,
     createS3Endpoint: true,
     gatewayEndpointSubnets: [{subnetGroupName: 'intra'}],
@@ -123,10 +127,10 @@ test('ExtendedVpc reports subnet groups from an explicit configuration', () => {
   const vpc = new ExtendedVpc(stack, 'TestVpc', {
     maxAzs: 2,
     natGateways: 0,
-    ipAddresses: ec2.IpAddresses.cidr('10.0.0.0/16'),
+    ipAddresses: IpAddresses.cidr('10.0.0.0/16'),
     subnetConfiguration: [
       ...SUBNET_CONFIGURATION,
-      {name: 'reserved', subnetType: ec2.SubnetType.PUBLIC, reserved: true},
+      {name: 'reserved', subnetType: SubnetType.PUBLIC, reserved: true},
     ],
   });
 

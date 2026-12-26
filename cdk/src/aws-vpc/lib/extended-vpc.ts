@@ -1,11 +1,18 @@
 import {Tags} from 'aws-cdk-lib';
-import * as ec2 from 'aws-cdk-lib/aws-ec2';
+import {
+  type GatewayVpcEndpoint,
+  GatewayVpcEndpointAwsService,
+  type SubnetSelection,
+  SubnetType,
+  Vpc,
+  type VpcProps,
+} from 'aws-cdk-lib/aws-ec2';
 import type {Construct} from 'constructs';
 
 /**
  * Properties for ExtendedVpc.
  */
-export interface ExtendedVpcProps extends ec2.VpcProps {
+export interface ExtendedVpcProps extends VpcProps {
   /**
    * Additional tags to apply to subnets, keyed by subnet group name.
    *
@@ -32,7 +39,7 @@ export interface ExtendedVpcProps extends ec2.VpcProps {
    *
    * @default - all non-public subnet groups
    */
-  readonly gatewayEndpointSubnets?: ec2.SubnetSelection[];
+  readonly gatewayEndpointSubnets?: SubnetSelection[];
 }
 
 /**
@@ -58,7 +65,7 @@ export interface ExtendedVpcProps extends ec2.VpcProps {
  * standard TrueMark multi-tier network see StandardNetwork, which builds on
  * this class.
  */
-export class ExtendedVpc extends ec2.Vpc {
+export class ExtendedVpc extends Vpc {
   /**
    * Names of the subnet groups created in this VPC, in configuration order.
    */
@@ -67,12 +74,12 @@ export class ExtendedVpc extends ec2.Vpc {
   /**
    * The S3 gateway endpoint, if created.
    */
-  readonly s3GatewayEndpoint?: ec2.GatewayVpcEndpoint;
+  readonly s3GatewayEndpoint?: GatewayVpcEndpoint;
 
   /**
    * The DynamoDB gateway endpoint, if created.
    */
-  readonly dynamoDbGatewayEndpoint?: ec2.GatewayVpcEndpoint;
+  readonly dynamoDbGatewayEndpoint?: GatewayVpcEndpoint;
 
   constructor(scope: Construct, id: string, props: ExtendedVpcProps) {
     super(scope, id, props);
@@ -81,8 +88,8 @@ export class ExtendedVpc extends ec2.Vpc {
     const subnetConfiguration = (
       props.subnetConfiguration ??
       (props.natGateways === 0
-        ? ec2.Vpc.DEFAULT_SUBNETS_NO_NAT
-        : ec2.Vpc.DEFAULT_SUBNETS)
+        ? Vpc.DEFAULT_SUBNETS_NO_NAT
+        : Vpc.DEFAULT_SUBNETS)
     ).filter((c) => !c.reserved);
 
     this.subnetGroupNames = subnetConfiguration.map((c) => c.name);
@@ -106,13 +113,13 @@ export class ExtendedVpc extends ec2.Vpc {
     const endpointSubnets =
       props.gatewayEndpointSubnets ??
       subnetConfiguration
-        .filter((c) => c.subnetType !== ec2.SubnetType.PUBLIC)
+        .filter((c) => c.subnetType !== SubnetType.PUBLIC)
         .map((c) => ({subnetGroupName: c.name}));
 
     if (endpointSubnets.length > 0) {
       if (props.createS3Endpoint ?? false) {
         this.s3GatewayEndpoint = this.addGatewayEndpoint('S3GatewayEndpoint', {
-          service: ec2.GatewayVpcEndpointAwsService.S3,
+          service: GatewayVpcEndpointAwsService.S3,
           subnets: endpointSubnets,
         });
       }
@@ -120,7 +127,7 @@ export class ExtendedVpc extends ec2.Vpc {
         this.dynamoDbGatewayEndpoint = this.addGatewayEndpoint(
           'DynamoDbGatewayEndpoint',
           {
-            service: ec2.GatewayVpcEndpointAwsService.DYNAMODB,
+            service: GatewayVpcEndpointAwsService.DYNAMODB,
             subnets: endpointSubnets,
           },
         );

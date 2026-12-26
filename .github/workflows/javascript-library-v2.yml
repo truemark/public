@@ -142,10 +142,13 @@ jobs:
       #------------------------------------------------------------------------
       # The label becomes part of the version ("0.0.0-<label>-<timestamp>"), so
       # it is what says where a snapshot came from once it sits in someone's
-      # package.json. A branch name is not a valid semver prerelease identifier
-      # (a "{user}/{name}" branch carries a slash), so it is sanitized and used
-      # only for manual runs, which have no PR number. Both reach the shell
-      # through env, since a branch name is attacker-controlled on a fork.
+      # package.json. Pull request runs label it with the PR number; a branch
+      # push carries no PR number, so it falls back to the branch name,
+      # sanitized because a branch name is not a valid semver prerelease
+      # identifier on its own (a "{user}/{name}" branch carries a slash).
+      # Manual runs reach neither: workflow_dispatch is outside the condition
+      # below. Both values reach the shell through env, since a branch name is
+      # attacker-controlled on a fork.
       #------------------------------------------------------------------------
       - name: "Snapshot version packages"
         if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && steps.changesets.outputs.pending == 'true'
