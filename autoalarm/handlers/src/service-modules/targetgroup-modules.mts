@@ -1,20 +1,20 @@
 import {
-  ElasticLoadBalancingV2Client,
   DescribeTagsCommand,
   DescribeTargetGroupsCommand,
-  DescribeTargetGroupsCommandOutput,
+  type DescribeTargetGroupsCommandOutput,
+  ElasticLoadBalancingV2Client,
   TargetGroupNotFoundException,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
+import * as arnparser from '@aws-sdk/util-arn-parser';
 import * as logging from '@nr1e/logging';
-import {Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {TARGET_GROUP_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import * as arnparser from '@aws-sdk/util-arn-parser';
-import {TARGET_GROUP_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('targetgroup-modules');
 const region = process.env.AWS_REGION;
@@ -99,7 +99,6 @@ export async function manageInactiveTGAlarms(targetGroupName: string) {
 }
 
 // TODO Fix the use of any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function parseTGEventAndCreateAlarms(event: any): Promise<{
   targetGroupArn: string;
   eventType: string;
@@ -253,7 +252,7 @@ export async function parseTGEventAndCreateAlarms(event: any): Promise<{
   /**
    * initialize load balancer ARN var to be used to filter through TGs that do not have a load balancer associated with them.
    */
-  let loadBalancerArn: string | undefined = undefined;
+  let loadBalancerArn: string | undefined;
 
   if (response.TargetGroups && response.TargetGroups.length > 0) {
     const loadBalancerArns = response.TargetGroups[0].LoadBalancerArns;

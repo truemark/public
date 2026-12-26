@@ -1,16 +1,19 @@
+import type {Level} from '@nr1e/logging';
 import * as logging from '@nr1e/logging';
 import {
   createOrUpdateSubscriptionFilter,
   deleteSubscriptionFilter,
   getLogGroupTags,
   getSubscriptionFilter,
-  LogGroupTags,
+  type LogGroupTags,
   parseLogGroupName,
 } from './cloudwatch-helper.mjs';
 import {
   createDeliveryStream,
   createSecurityLakeDeliveryStream,
+  deliversTo,
   getDeliveryStream,
+  resolveDeliveryStreamName,
   waitForDeliveryStreamActivation,
 } from './firehose-helper.mjs';
 import {
@@ -19,7 +22,6 @@ import {
   SUPPORTED_OCSF_EVENT_CLASSES,
 } from './ocsf/ocsf-event-classes.mjs';
 import {buildSecurityLakeDeliveryStreamName} from './security-lake-delivery-stream-name.mjs';
-import {Level} from '@nr1e/logging';
 
 const log = logging.getRootLogger();
 
@@ -106,18 +108,37 @@ async function handleDestTagEvent(props: HandleDestTagEventProps) {
   }
   const bucketName = parts[0];
   const indexName = parts[1];
-  const name = `AutoLog-${bucketName}-${indexName}`;
+  const name = await resolveDeliveryStreamName(bucketName, indexName);
   let details = await getDeliveryStream(name);
   if (details === null) {
-    await createDeliveryStream({
-      name,
-      bucketName,
-      indexName,
-      roleArn: props.deliveryStreamRoleArn,
-      logGroupName: props.deliveryStreamLogGroupName,
-    });
+    try {
+      await createDeliveryStream({
+        name,
+        bucketName,
+        indexName,
+        roleArn: props.deliveryStreamRoleArn,
+        logGroupName: props.deliveryStreamLogGroupName,
+      });
+    } catch (e) {
+      // Another invocation created the stream between our describe and
+      // create calls. Fall through and wait for it to become active.
+      if ((e as Error).name !== 'ResourceInUseException') {
+        throw e;
+      }
+      log
+        .debug()
+        .str('name', name)
+        .msg('Delivery stream is being created by another invocation');
+    }
   }
   details = await waitForDeliveryStreamActivation(name);
+  // The hashed name can still equal another destination's legacy name, and a
+  // concurrent creation may not have been ours.
+  if (!(await deliversTo(details, bucketName, indexName))) {
+    throw new Error(
+      `Delivery stream ${name} does not deliver to ${props.tags.dest}`,
+    );
+  }
   await createOrUpdateSubscriptionFilter({
     logGroupName: props.logGroupName,
     filterName: DEST_FILTER_NAME,
@@ -230,6 +251,7 @@ export async function handler(event: unknown): Promise<void> {
 
   if (isTagEvent(event)) {
     log.trace().obj('event', event).msg('Received tag event');
+    const failed: string[] = [];
     for (const resource of event.resources) {
       let logGroupName: string;
       let tags: LogGroupTags;
@@ -242,6 +264,7 @@ export async function handler(event: unknown): Promise<void> {
           .err(e)
           .obj('event', event)
           .msg('Error occurred processing event');
+        failed.push(resource);
         continue;
       }
 
@@ -264,6 +287,7 @@ export async function handler(event: unknown): Promise<void> {
           .err(e)
           .str('arn', resource)
           .msg('Error occurred processing autolog:dest');
+        failed.push(`${resource} (autolog:dest)`);
       }
 
       try {
@@ -283,7 +307,13 @@ export async function handler(event: unknown): Promise<void> {
           .err(e)
           .str('arn', resource)
           .msg('Error occurred processing autolog:securitylake');
+        failed.push(`${resource} (autolog:securitylake)`);
       }
+    }
+    // Fail the invocation after every resource has been attempted so Lambda's
+    // asynchronous retries can recover from transient errors.
+    if (failed.length > 0) {
+      throw new Error(`Failed to process resources: ${failed.join(', ')}`);
     }
   } else if (isLogGroupEvent(event)) {
     log.trace().obj('event', event).msg('Received log group event');

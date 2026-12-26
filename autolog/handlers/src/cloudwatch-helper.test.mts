@@ -1,10 +1,10 @@
-import {afterEach, beforeAll, beforeEach, describe, expect, test} from 'vitest';
-import {mockClient} from 'aws-sdk-client-mock';
-import * as logging from '@nr1e/logging';
 import {
   CloudWatchLogsClient,
   ListTagsForResourceCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
+import * as logging from '@nr1e/logging';
+import {mockClient} from 'aws-sdk-client-mock';
+import {afterEach, beforeAll, beforeEach, describe, expect, test} from 'vitest';
 import {getLogGroupTags} from './cloudwatch-helper.mjs';
 
 const cwLogsMock = mockClient(CloudWatchLogsClient);

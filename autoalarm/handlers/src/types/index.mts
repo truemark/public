@@ -3,31 +3,31 @@
  */
 // Import and re-export from alarm-config-types.mjs
 export {
+  MetricAlarmConfig,
+  MetricAlarmOptions,
+  MissingDataTreatment,
   ValidExtendedStat,
   ValidStatistic,
-  MissingDataTreatment,
-  MetricAlarmOptions,
-  MetricAlarmConfig,
 } from './alarm-config-types.mjs';
 
 // Import and re-export from enums.mjs
-export {ValidInstanceState, AlarmClassification} from './enums.mjs';
+export {AlarmClassification, ValidInstanceState} from './enums.mjs';
 
 // Import and re-export from module-types.mjs
 export {
-  EC2AlarmManagerObject,
-  EC2AlarmManagerArray,
-  Tag,
-  PathMetrics,
-  LoadBalancerIdentifiers,
   AnomalyAlarmProps,
+  EC2AlarmManagerArray,
+  EC2AlarmManagerObject,
+  LoadBalancerIdentifiers,
+  PathMetrics,
+  Tag,
 } from './module-types.mjs';
 
 // Import and re-export from prometheus-types.mjs
 export {
-  PrometheusAlarmConfig,
   AMPRule,
-  RuleGroup,
-  PrometheusAlarmConfigArray,
   NamespaceDetails,
+  PrometheusAlarmConfig,
+  PrometheusAlarmConfigArray,
+  RuleGroup,
 } from './prometheus-types.mjs';

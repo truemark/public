@@ -1,11 +1,11 @@
-import {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
-import {Construct} from 'constructs';
-import * as path from 'path';
 import {Duration} from 'aws-cdk-lib';
+import {Effect, PolicyStatement, type Role} from 'aws-cdk-lib/aws-iam';
 import {Architecture} from 'aws-cdk-lib/aws-lambda';
-import {Effect, PolicyStatement, Role} from 'aws-cdk-lib/aws-iam';
+import type {Construct} from 'constructs';
+import * as path from 'path';
+import {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
+import type {LogLevel} from './globals';
 import * as globals from './globals';
-import {LogLevel} from './globals';
 
 export interface MainFunctionProps {
   readonly deliveryStreamRole: Role;
@@ -40,7 +40,7 @@ export class MainFunction extends ExtendedNodejsFunction {
         DELIVERY_STREAM_ROLE_ARN: props.deliveryStreamRole.roleArn,
         DELIVERY_STREAM_LOG_GROUP_NAME: props.deliveryStreamLogGroupName,
         SUBSCRIPTION_FILTER_ROLE_ARN: props.subscriptionFilterRole.roleArn,
-        AUTOMATION_NAME: globals.NAME,
+        AUTOMATION_ID: globals.NAME,
         AUTOMATION_URL: globals.URL,
         LOG_LEVEL: props.logLevel,
         FIREHOSE_PROCESSOR_ARN: props.firehoseProcessorArn,

@@ -1,7 +1,7 @@
-import {describe, expect, test} from 'vitest';
 import type {FirehoseTransformationEvent} from 'aws-lambda';
-import {handler} from './security-lake-processor.mjs';
+import {describe, expect, test} from 'vitest';
 import {buildSecurityLakeDeliveryStreamName} from './security-lake-delivery-stream-name.mjs';
+import {handler} from './security-lake-processor.mjs';
 
 const deliveryStreamName = buildSecurityLakeDeliveryStreamName(
   '/aws/lambda/my-app',

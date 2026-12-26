@@ -83,7 +83,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
       - name: "Setup pnpm"
-        uses: pnpm/action-setup@v6.0.9
+        uses: pnpm/action-setup@v6.1.1
         with:
           version: ${{ inputs.pnpm-version }}
           run_install: false
@@ -184,18 +184,32 @@ jobs:
       # from the "Check if monorepo" step). Non-workspace repos have no packages
       # to filter, so they fall through to the full build/test regardless of
       # event type.
+      #
+      # Root dependency files belong to no package, so the filter never matches
+      # them: a catalog or lockfile bump would build nothing and still go green,
+      # and Dependabot auto-merges on that result. Those PRs run the full set.
       #------------------------------------------------------------------------
-      - name: "Build (affected)"
+      - name: "Check for workspace-wide dependency changes"
         if: github.event_name == 'pull_request' && env.PNPM_RECURSIVE == '-r'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if git diff --quiet "origin/$BASE_REF...HEAD" -- pnpm-lock.yaml pnpm-workspace.yaml package.json; then
+            echo "WORKSPACE_CHANGED=false" >> "$GITHUB_ENV"
+          else
+            echo "WORKSPACE_CHANGED=true" >> "$GITHUB_ENV"
+          fi
+      - name: "Build (affected)"
+        if: github.event_name == 'pull_request' && env.PNPM_RECURSIVE == '-r' && env.WORKSPACE_CHANGED != 'true'
         run: pnpm --if-present --filter "...[origin/${{ github.base_ref }}]..." build
       - name: "Build (full)"
-        if: github.event_name != 'pull_request' || env.PNPM_RECURSIVE != '-r'
+        if: github.event_name != 'pull_request' || env.PNPM_RECURSIVE != '-r' || env.WORKSPACE_CHANGED == 'true'
         run: pnpm ${{ env.PNPM_RECURSIVE }} build
       - name: "Test (affected)"
-        if: github.event_name == 'pull_request' && env.PNPM_RECURSIVE == '-r'
+        if: github.event_name == 'pull_request' && env.PNPM_RECURSIVE == '-r' && env.WORKSPACE_CHANGED != 'true'
         run: pnpm --if-present --filter "...[origin/${{ github.base_ref }}]" test
       - name: "Test (full)"
-        if: github.event_name != 'pull_request' || env.PNPM_RECURSIVE != '-r'
+        if: github.event_name != 'pull_request' || env.PNPM_RECURSIVE != '-r' || env.WORKSPACE_CHANGED == 'true'
         run: pnpm ${{ env.PNPM_RECURSIVE }} test
       - name: "Publish snapshot packages"
         if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && steps.changesets.outputs.pending == 'true'

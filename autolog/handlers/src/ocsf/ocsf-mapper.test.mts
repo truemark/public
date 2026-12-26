@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vitest';
-import {mapToOcsf} from './ocsf-mapper.mjs';
 import type {UnwrappedLogEvent} from '../cloudwatch-log-envelope.mjs';
+import {mapToOcsf} from './ocsf-mapper.mjs';
 
 const ctx = {
   accountId: '123456789012',

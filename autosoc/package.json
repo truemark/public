@@ -1,6 +1,6 @@
 {
   "name": "autosoc",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Provisions an Amazon Security Lake data lake with standard AWS log sources. Optionally wires a Security Lake subscriber for a separate autosiem deployment.",
   "homepage": "https://github.com/truemark/public/tree/main/autosoc",
@@ -29,7 +29,6 @@
     "@types/node": "catalog:",
     "aws-cdk": "catalog:",
     "esbuild": "catalog:",
-    "ts-node": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

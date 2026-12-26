@@ -1,5 +1,5 @@
-import * as logging from '@nr1e/logging';
 import type {Level} from '@nr1e/logging';
+import * as logging from '@nr1e/logging';
 import type {
   FirehoseRecordTransformationStatus,
   FirehoseTransformationEvent,

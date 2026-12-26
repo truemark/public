@@ -1,6 +1,6 @@
 {
   "name": "autoalarm-handlers",
-  "version": "1.14.6",
+  "version": "1.14.8",
   "private": true,
   "description": "Lambda handlers for AutoAlarm.",
   "homepage": "https://github.com/truemark/public/tree/main/autoalarm",
@@ -11,12 +11,13 @@
   },
   "type": "module",
   "scripts": {
-    "prebuild": "prettier --check . && eslint .",
+    "prebuild": "biome check",
     "build": "tsc",
     "watch": "tsc -w",
     "test": "vitest run --coverage",
     "clean": "find ./src -type f \\( -name '*.mjs' -o -name '*.d.mts' -o -name '*.map' \\) -delete",
-    "fmt": "prettier --write ."
+    "fix": "biome check --write .",
+    "fmt": "biome format --write ."
   },
   "dependencies": {
     "@aws-sdk/client-amp": "catalog:",
@@ -37,23 +38,20 @@
     "@aws-sdk/credential-provider-node": "catalog:",
     "@aws-sdk/util-arn-parser": "catalog:",
     "@nr1e/logging": "catalog:",
-    "@smithy/util-retry": "4.4.3",
+    "@smithy/util-retry": "4.6.2",
     "aws-cdk-lib": "catalog:",
     "aws4": "catalog:",
     "js-yaml": "catalog:",
     "valibot": "catalog:"
   },
   "devDependencies": {
-    "@eslint/js": "catalog:",
+    "@biomejs/biome": "catalog:",
     "@types/aws-lambda": "catalog:",
     "@types/aws4": "catalog:",
     "@types/js-yaml": "catalog:",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "eslint": "catalog:",
-    "prettier": "catalog:",
     "typescript": "catalog:",
-    "typescript-eslint": "catalog:",
     "vitest": "catalog:"
   },
   "engines": {

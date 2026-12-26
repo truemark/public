@@ -1,12 +1,6 @@
-import {Construct} from 'constructs';
-import {MainFunction} from './main-function';
-import {FirehoseProcessorFunction} from './firehose-processor-function';
-import {SecurityLakeProcessorFunction} from './security-lake-processor-function';
-import {OcsfGlueTables} from './ocsf-glue-tables';
-import {StandardQueue} from 'truemark-cdk-lib/aws-sqs';
-import {ExtendedBucket} from 'truemark-cdk-lib/aws-s3';
-import {LambdaFunction} from 'aws-cdk-lib/aws-events-targets';
+import {CfnOutput, Duration, RemovalPolicy, Stack} from 'aws-cdk-lib';
 import {Rule} from 'aws-cdk-lib/aws-events';
+import {LambdaFunction} from 'aws-cdk-lib/aws-events-targets';
 import {
   Effect,
   PolicyStatement,
@@ -14,7 +8,13 @@ import {
   ServicePrincipal,
 } from 'aws-cdk-lib/aws-iam';
 import {LogGroup, RetentionDays} from 'aws-cdk-lib/aws-logs';
-import {CfnOutput, Duration, RemovalPolicy, Stack} from 'aws-cdk-lib';
+import {Construct} from 'constructs';
+import {ExtendedBucket} from 'truemark-cdk-lib/aws-s3';
+import {StandardQueue} from 'truemark-cdk-lib/aws-sqs';
+import {FirehoseProcessorFunction} from './firehose-processor-function';
+import {MainFunction} from './main-function';
+import {OcsfGlueTables} from './ocsf-glue-tables';
+import {SecurityLakeProcessorFunction} from './security-lake-processor-function';
 
 export class AutoLogConstruct extends Construct {
   constructor(scope: Construct, id: string) {
@@ -56,7 +56,7 @@ export class AutoLogConstruct extends Construct {
     deliveryStreamRole.addToPolicy(
       new PolicyStatement({
         effect: Effect.ALLOW,
-        actions: ['lambda:InvokeFunction'],
+        actions: ['lambda:InvokeFunction', 'lambda:GetFunctionConfiguration'],
         resources: [
           `arn:aws:lambda:${Stack.of(this).region}:${Stack.of(this).account}:function:AutoLog-*`,
         ],
@@ -173,7 +173,7 @@ export class AutoLogConstruct extends Construct {
         source: ['aws.tag'],
         detailType: ['Tag Change on Resource'],
         detail: {
-          'service': ['logs'],
+          service: ['logs'],
           'resource-type': ['log-group'],
           'changed-tag-keys': [
             'autolog:dest',

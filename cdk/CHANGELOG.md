@@ -1,5 +1,27 @@
 # TrueMark CDK Library Changelog
 
+## 2.2.2
+### Patch Changes
+
+- 72ee85d: Build with TypeScript 7.1. There is no change to the public API or type declarations.
+  
+  - The compiled JavaScript in `truemark-cdk-lib` now uses TypeScript's ES module interop helpers
+    for namespace imports, which TypeScript turns on by default.
+  - The AutoAlarm, AutoLog and AutoState CDK apps run with `tsx` instead of `ts-node`, which does
+    not support TypeScript 7. `ts-node` is no longer a dependency of any package.
+
+## 2.2.1
+### Patch Changes
+
+- b32f339: Fix `StandardDeadLetterQueue` alarms getting stuck in `ALARM` after the queue is emptied.
+  
+  - **The alarm now treats missing data as not breaching** instead of ignoring it. SQS stops
+    publishing metrics for idle queues, so an alarm could hold its last state indefinitely. It now
+    returns to `OK` when the metric stops.
+  - **Existing deployments** will see `TreatMissingData` change from `ignore` to `notBreaching` on the
+    alarm of every `StandardDeadLetterQueue`, including those created by `StandardQueue`. The alarm is
+    updated in place and no code change is needed.
+
 ## 2.2.0
 ### Minor Changes
 

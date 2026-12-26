@@ -1,14 +1,14 @@
+import {Duration, Stack} from 'aws-cdk-lib';
+import type {CronOptions} from 'aws-cdk-lib/aws-events';
+import {PolicyStatement, ServicePrincipal} from 'aws-cdk-lib/aws-iam';
+import {Queue, QueueEncryption} from 'aws-cdk-lib/aws-sqs';
 import {Construct} from 'constructs';
 import {AutoAlarm} from './main-function-subsconstruct';
-import {ReAlarmProducer} from './realarm-producer-subconstruct';
 import {ReAlarmConsumer} from './realarm-consumer-subconstruct';
-import {Duration, Stack} from 'aws-cdk-lib';
-import {Queue, QueueEncryption} from 'aws-cdk-lib/aws-sqs';
-import {PolicyStatement, ServicePrincipal} from 'aws-cdk-lib/aws-iam';
+import {ReAlarmProducer} from './realarm-producer-subconstruct';
 import {ReAlarmTagEventHandler} from './realarm-tag-event-subconstruct';
 import {EventRules} from './service-eventbridge-subconstruct';
 import {SqsHandlerSubConstruct} from './sqs-handler-subconstruct';
-import {CronOptions} from 'aws-cdk-lib/aws-events';
 
 interface AutoAlarmConstructProps {
   readonly prometheusWorkspaceId?: string;

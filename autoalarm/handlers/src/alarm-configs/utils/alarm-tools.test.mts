@@ -1,4 +1,4 @@
-import {test, expect, describe, afterEach, beforeEach} from 'vitest';
+import {afterEach, beforeEach, describe, expect, test} from 'vitest';
 import {
   ALARM_IDENTITY_RESOURCE_ID_TAG,
   ALARM_IDENTITY_SERVICE_TAG,

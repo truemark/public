@@ -3,14 +3,14 @@ import {
   Route53ResolverClient,
 } from '@aws-sdk/client-route53resolver';
 import * as logging from '@nr1e/logging';
-import {Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {ROUTE53_RESOLVER_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {ROUTE53_RESOLVER_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('route53-resolver-modules');
 const region = process.env.AWS_REGION;
@@ -83,18 +83,13 @@ function extractR53ResolverNameFromArn(arn: string): string {
  * ListTagsForResource API requires an ARN, but CloudTrail events only carry
  * the bare 'rslvr-...' endpoint ID.
  */
-function buildR53ResolverArn(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  event: any,
-  endpointId: string,
-): string {
+function buildR53ResolverArn(event: any, endpointId: string): string {
   const eventRegion = event.detail?.awsRegion || event.region || region;
   const accountId = event.detail?.recipientAccountId || event.account || '';
   return `arn:aws:route53resolver:${eventRegion}:${accountId}:resolver-endpoint/${endpointId}`;
 }
 
 export async function parseR53ResolverEventAndCreateAlarms(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   event: any,
 ): Promise<{
   endpointId: string;

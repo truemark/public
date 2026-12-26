@@ -1,6 +1,6 @@
 {
   "name": "autobackup",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Configures tag-based automated backups using AWS backup.",
   "homepage": "https://github.com/truemark/public/tree/main/autobackup",
@@ -29,7 +29,6 @@
     "@types/node": "catalog:",
     "aws-cdk": "catalog:",
     "esbuild": "catalog:",
-    "ts-node": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

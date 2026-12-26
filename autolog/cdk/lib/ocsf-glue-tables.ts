@@ -1,6 +1,6 @@
+import {Stack} from 'aws-cdk-lib';
 import {CfnDatabase, CfnTable} from 'aws-cdk-lib/aws-glue';
 import {Construct} from 'constructs';
-import {Stack} from 'aws-cdk-lib';
 
 const PARQUET_SERDE = {
   inputFormat: 'org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat',

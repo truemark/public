@@ -10,6 +10,8 @@ const cloudwatchHelper = vi.hoisted(() => ({
 
 const firehoseHelper = vi.hoisted(() => ({
   getDeliveryStream: vi.fn(),
+  resolveDeliveryStreamName: vi.fn(),
+  deliversTo: vi.fn(),
   waitForDeliveryStreamActivation: vi.fn(),
   createDeliveryStream: vi.fn(),
   createSecurityLakeDeliveryStream: vi.fn(),
@@ -39,6 +41,10 @@ beforeEach(() => {
   process.env.SECURITYLAKE_GLUE_DATABASE_NAME = 'autolog_security_lake';
 
   firehoseHelper.getDeliveryStream.mockResolvedValue(null);
+  firehoseHelper.resolveDeliveryStreamName.mockResolvedValue(
+    'AutoLog-my-bucket-my-index',
+  );
+  firehoseHelper.deliversTo.mockResolvedValue(true);
   firehoseHelper.waitForDeliveryStreamActivation.mockResolvedValue({
     arn: 'arn:aws:firehose:us-east-2:123456789012:deliverystream/some-stream',
     status: 'ACTIVE',
@@ -179,7 +185,8 @@ describe('main-handler tag event branching', () => {
       },
     );
 
-    await handler(tagEvent());
+    // The invocation still fails so Lambda retries the failed destination.
+    await expect(handler(tagEvent())).rejects.toThrow('(autolog:dest)');
 
     expect(firehoseHelper.createSecurityLakeDeliveryStream).toHaveBeenCalled();
     const filterNames =

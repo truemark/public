@@ -1,6 +1,6 @@
 {
   "name": "autosiem",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Deploys the upstream aes-siem OpenSearch SIEM, standalone and optionally fed by a cross-account Amazon Security Lake subscriber.",
   "homepage": "https://github.com/truemark/public/tree/main/autosiem",
@@ -30,7 +30,6 @@
     "@types/node": "catalog:",
     "aws-cdk": "catalog:",
     "esbuild": "catalog:",
-    "ts-node": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

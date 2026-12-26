@@ -1,8 +1,8 @@
-import {Construct} from 'constructs';
-import {EventPattern, Rule} from 'aws-cdk-lib/aws-events';
+import {type EventPattern, Rule} from 'aws-cdk-lib/aws-events';
 import {SqsQueue} from 'aws-cdk-lib/aws-events-targets';
-import {IQueue} from 'aws-cdk-lib/aws-sqs';
-import {NoBreachingExtendedQueue} from './extended-libs-subconstruct';
+import type {IQueue} from 'aws-cdk-lib/aws-sqs';
+import {Construct} from 'constructs';
+import type {NoBreachingExtendedQueue} from './extended-libs-subconstruct';
 import {SERVICE_TAG_KEYS} from './service-tag-keys';
 
 export type ServiceName =
@@ -55,7 +55,7 @@ function tagChangePattern(
     source: ['aws.tag'],
     detailType: ['Tag Change on Resource'],
     detail: {
-      'service': [service],
+      service: [service],
       'resource-type': [resourceType],
       'changed-tag-keys': changedTagKeys,
     },
