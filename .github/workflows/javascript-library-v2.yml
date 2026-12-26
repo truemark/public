@@ -211,9 +211,25 @@ jobs:
       - name: "Test (full)"
         if: github.event_name != 'pull_request' || env.PNPM_RECURSIVE != '-r' || env.WORKSPACE_CHANGED == 'true'
         run: pnpm ${{ env.PNPM_RECURSIVE }} test
+      #------------------------------------------------------------------------
+      # "changeset version --snapshot" only renames packages named in a pending
+      # changeset, but "changeset publish" publishes every public package whose
+      # version is not on npm yet. npm can take minutes to list a new release, so
+      # a PR run in that window would publish the real release itself. Marking
+      # the packages that got no snapshot version private, in this checkout only,
+      # keeps them out of the publish and out of the report below.
+      #------------------------------------------------------------------------
       - name: "Publish snapshot packages"
         if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && steps.changesets.outputs.pending == 'true'
-        run: pnpm exec changeset publish --tag snapshot --no-git-tag
+        run: |
+          set -o pipefail
+          pnpm -r ls --depth -1 --json \
+            | jq -r '.[] | select(.private != true and .version != null and (.version | startswith("0.0.0-") | not)) | .path' \
+            | while read -r dir; do
+                echo "Not a snapshot, skipping: $dir"
+                (cd "$dir" && npm pkg set private=true --json)
+              done
+          pnpm exec changeset publish --tag snapshot --no-git-tag
       #------------------------------------------------------------------------
       # Otherwise the exact version exists only in this step's log. Write it to
       # the job summary, and on a PR keep a single comment current

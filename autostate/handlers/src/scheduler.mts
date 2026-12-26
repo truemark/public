@@ -21,8 +21,7 @@ import {
 } from '@aws-sdk/client-rds';
 import {SFNClient, StartExecutionCommand} from '@aws-sdk/client-sfn';
 import * as arnparser from '@aws-sdk/util-arn-parser';
-import type {CronExpression} from 'cron-parser';
-import * as cron from 'cron-parser';
+import {type CronExpression, CronExpressionParser} from 'cron-parser';
 import {DateTime} from 'luxon';
 
 const ec2Client = new EC2Client({});
@@ -130,7 +129,47 @@ function optionalNumber(value: string | undefined): number | undefined {
   return value ? Number(value) : undefined;
 }
 
-function optionalCron(
+const CRON_FIELDS = [
+  'minute',
+  'hour',
+  'dayOfMonth',
+  'month',
+  'dayOfWeek',
+] as const;
+
+// Existing tags were written against cron-parser 4. Version 5 throws on repeated
+// values (0,7 or 1-5,5), and counts a full range (1-31 or 0-7) as a restricted day
+// field, which would turn "0 8 1-31 * 1-5" from weekdays into every day.
+function normalizeCronField(field: string, index: number): string {
+  if (field.includes('#')) {
+    return field;
+  }
+  const name = CRON_FIELDS[index];
+  const isList = field.includes(',');
+  const values = new Set(
+    field.split(',').flatMap((item) => {
+      const fields = CRON_FIELDS.map((_, i) => (i === index ? item : '*'));
+      const parsed = CronExpressionParser.parse(fields.join(' ')).fields[name];
+      // Ranges ending in 7 list Sunday as both 0 and 7
+      return [...parsed.values].map((value) =>
+        name === 'dayOfWeek' && value === 7 ? 0 : value,
+      );
+    }),
+  );
+  if (
+    (name === 'dayOfMonth' && values.size >= 31) ||
+    // Version 4 counted 0-7 and 1-7 as unrestricted, but not 0-6
+    (name === 'dayOfWeek' &&
+      !isList &&
+      values.size === 7 &&
+      /[*?7]/.test(field))
+  ) {
+    return '*';
+  }
+  return isList ? [...values].join(',') : field;
+}
+
+export function optionalCron(
   value: string | undefined,
   tz: string,
 ): CronExpression | undefined {
@@ -146,11 +185,28 @@ function optionalCron(
         'Invalid cron expression. The use * or - in the minute field is not allowed.',
       );
     }
-    const cleaned = value.trim().replaceAll(' -', ' *').replaceAll(':', ',');
-    return cron.parseExpression(cleaned, {
-      tz,
-      currentDate: new Date(Date.now() + 60000), // look 1 minute in the future to be safe
-    });
+    const fields = value
+      .trim()
+      .replaceAll(' -', ' *')
+      .replaceAll(':', ',')
+      .split(/\s+/);
+    // cron-parser 5 reads ? as * in every field, and H as a random value that
+    // would change each time the schedule is evaluated.
+    if (
+      [fields[0], fields[1], fields[3]].some((field) => field.includes('?')) ||
+      fields.some((field) => /(^|,)H/.test(field))
+    ) {
+      throw new Error(
+        `Invalid cron expression: ${value}. H is not supported, and ? is only allowed in the day fields.`,
+      );
+    }
+    return CronExpressionParser.parse(
+      fields.map(normalizeCronField).join(' '),
+      {
+        tz,
+        currentDate: new Date(Date.now() + 60000), // look 1 minute in the future to be safe
+      },
+    );
   }
   return undefined;
 }
@@ -166,7 +222,7 @@ function cronAction(
     return {
       resourceType: resource.type,
       resourceId: resource.id,
-      when: expression.next().toISOString(),
+      when: expression.next().toDate().toISOString(),
       action,
       tagHash: hashTagsV1(resource.tags),
     };

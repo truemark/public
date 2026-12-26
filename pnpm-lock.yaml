@@ -121,8 +121,8 @@ catalogs:
       specifier: ^10.8.1
       version: 10.8.1
     cron-parser:
-      specifier: ^4.8.1
-      version: 4.9.0
+      specifier: ^5.11.0
+      version: 5.11.0
     js-yaml:
       specifier: ^4.3.2
       version: 4.3.2
@@ -583,7 +583,7 @@ importers:
         version: 3.7.6
       cron-parser:
         specifier: 'catalog:'
-        version: 4.9.0
+        version: 5.11.0
       luxon:
         specifier: 'catalog:'
         version: 3.7.2
@@ -1826,10 +1826,9 @@ packages:
   constructs@10.8.1:
     resolution: {integrity: sha512-98yGXYyhePqPYh3cYu8nzBERmAhC0DONe3UD03okK0nehZ7hYP4wgZuf02a04+uOWxnTJ5Rpp5m0GRNpwyLGGA==}
 
-  cron-parser@4.9.0:
-    resolution: {integrity: sha512-p0SaNjrHOnQeR8/VnfGbmg9te2kfyYSQ7Sc/j/6DtPL3JQvKxmjO9TSjNFpujqV3vEYYBvNNvXSxzyksBWAx1Q==}
-    engines: {node: '>=12.0.0'}
-    deprecated: v4 is no longer maintained, upgrade to v5
+  cron-parser@5.11.0:
+    resolution: {integrity: sha512-xdyeE3iQWwgRPaS3DJfVD/ZJ5doAdR6xZ8nSXxwWhfupKAUJ32kJKSYGycYl7BWNWoZUXsXKnizs/GcR2DkHyA==}
+    engines: {node: '>=18'}
 
   cross-spawn@7.0.6:
     resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
@@ -4073,7 +4072,7 @@ snapshots:
 
   constructs@10.8.1: {}
 
-  cron-parser@4.9.0:
+  cron-parser@5.11.0:
     dependencies:
       luxon: 3.7.2
 
