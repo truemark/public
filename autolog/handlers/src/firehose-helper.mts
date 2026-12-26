@@ -69,6 +69,17 @@ export async function deliveryStreamPrefix(indexName: string): Promise<string> {
   }/`;
 }
 
+export async function deliversTo(
+  details: DeliveryStreamDetails,
+  bucketName: string,
+  indexName: string,
+): Promise<boolean> {
+  return (
+    details.bucketArn === bucketArn(bucketName) &&
+    details.prefix === (await deliveryStreamPrefix(indexName))
+  );
+}
+
 /**
  * Returns the delivery stream name to use for a destination. A stream created
  * under the legacy name is reused only if it really delivers to this
@@ -81,11 +92,7 @@ export async function resolveDeliveryStreamName(
   const legacyName = legacyDeliveryStreamName(bucketName, indexName);
   if (/^[a-zA-Z0-9_.-]{1,64}$/.test(legacyName)) {
     const legacy = await getDeliveryStream(legacyName);
-    if (
-      legacy !== null &&
-      legacy.bucketArn === bucketArn(bucketName) &&
-      legacy.prefix === (await deliveryStreamPrefix(indexName))
-    ) {
+    if (legacy !== null && (await deliversTo(legacy, bucketName, indexName))) {
       return legacyName;
     }
   }

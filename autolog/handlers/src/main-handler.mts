@@ -10,6 +10,7 @@ import {
 } from './cloudwatch-helper.mjs';
 import {
   createDeliveryStream,
+  deliversTo,
   getDeliveryStream,
   resolveDeliveryStreamName,
   waitForDeliveryStreamActivation,
@@ -122,6 +123,13 @@ async function handleUpdateTagEvent(props: HandleUpdateTagEventProps) {
     }
   }
   details = await waitForDeliveryStreamActivation(name);
+  // The hashed name can still equal another destination's legacy name, and a
+  // concurrent creation may not have been ours.
+  if (!(await deliversTo(details, bucketName, indexName))) {
+    throw new Error(
+      `Delivery stream ${name} does not deliver to ${props.tags.dest}`,
+    );
+  }
   await createOrUpdateSubscriptionFilter({
     logGroupName: props.logGroupName,
     deliveryStreamArn: details.arn,
