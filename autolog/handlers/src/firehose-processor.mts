@@ -66,11 +66,20 @@ export const handler = async (
       const enrichedLines = cwParsed.logEvents.map((logEvent) => {
         const cleanedMessage = logEvent.message.replace(/\0+$/, '');
 
-        let messageParsed: LogEvent;
+        // Only JSON objects can be spread into the output. Scalars, null and
+        // arrays are valid JSON but would be dropped or mangled by a spread.
+        let messageParsed: LogEvent = {message: cleanedMessage};
         try {
-          messageParsed = JSON.parse(cleanedMessage);
+          const candidate: unknown = JSON.parse(cleanedMessage);
+          if (
+            typeof candidate === 'object' &&
+            candidate !== null &&
+            !Array.isArray(candidate)
+          ) {
+            messageParsed = candidate as LogEvent;
+          }
         } catch {
-          messageParsed = {message: cleanedMessage};
+          // Not JSON, keep the raw message
         }
 
         return JSON.stringify({

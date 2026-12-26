@@ -6,3 +6,4 @@ node_modules
 *.map
 *.mjs
 cdk.context.json
+CHANGELOG.md
