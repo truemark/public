@@ -53,6 +53,10 @@ permissions:
 jobs:
   javascript-library:
     runs-on: ubuntu-latest
+    env:
+      # GitHub withholds secrets and OIDC from fork pull requests, so they can
+      # build and test but not mint the app token or publish a snapshot.
+      IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
     strategy:
       fail-fast: false
       matrix:
@@ -63,7 +67,7 @@ jobs:
       #------------------------------------------------------------------------
       - name: "Generate token"
         id: app-token
-        if: github.actor != 'dependabot[bot]'
+        if: github.actor != 'dependabot[bot]' && env.IS_FORK_PR != 'true'
         uses: getsentry/action-github-app-token@v3
         with:
           app_id: ${{ secrets.app-id }}
@@ -151,7 +155,7 @@ jobs:
       # attacker-controlled on a fork.
       #------------------------------------------------------------------------
       - name: "Snapshot version packages"
-        if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && steps.changesets.outputs.pending == 'true'
+        if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && env.IS_FORK_PR != 'true' && steps.changesets.outputs.pending == 'true'
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BRANCH: ${{ github.ref_name }}
@@ -220,7 +224,7 @@ jobs:
       # keeps them out of the publish and out of the report below.
       #------------------------------------------------------------------------
       - name: "Publish snapshot packages"
-        if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && steps.changesets.outputs.pending == 'true'
+        if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && env.IS_FORK_PR != 'true' && steps.changesets.outputs.pending == 'true'
         run: |
           set -o pipefail
           pnpm -r ls --depth -1 --json \
@@ -234,15 +238,13 @@ jobs:
       # Otherwise the exact version exists only in this step's log. Write it to
       # the job summary, and on a PR keep a single comment current
       # ("--edit-last" rewrites this job's own last comment rather than adding
-      # one per push). Fork PRs get a read-only token, so the comment is
-      # skipped there instead of failing the publish.
+      # one per push).
       #------------------------------------------------------------------------
       - name: "Report snapshot versions"
-        if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && steps.changesets.outputs.pending == 'true'
+        if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && env.IS_FORK_PR != 'true' && steps.changesets.outputs.pending == 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          IS_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           pnpm -r ls --depth -1 --json \
             | jq -r '.[] | select(.private != true and .version != null) | "- `\(.name)@\(.version)`"' \
@@ -259,7 +261,7 @@ jobs:
             echo "Pin the exact version above to test this branch. The \`snapshot\` dist-tag points at the newest snapshot from *any* branch, so it moves when another PR publishes."
           } > "$RUNNER_TEMP/summary.md"
           cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
-          if [ -n "$PR_NUMBER" ] && [ "$IS_FORK" != "true" ]; then
+          if [ -n "$PR_NUMBER" ]; then
             gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/summary.md" --edit-last --create-if-none \
               || gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/summary.md"
           fi

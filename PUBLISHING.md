@@ -153,7 +153,8 @@ job failing while 20 and 22 pass.
    `snapshot` dist-tag so the PR's build can be installed and tried out. Packages the changesets do
    not name keep their release version and are skipped.
 
-Snapshot publishing is skipped for Dependabot PRs.
+Snapshot publishing is skipped for Dependabot PRs and for PRs from forks, which GitHub gives no
+secrets. Fork PRs still build and test.
 
 ### On merge to `main`
 
