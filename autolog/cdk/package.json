@@ -28,7 +28,7 @@
     "autolog-handlers": "workspace:",
     "aws-cdk": "catalog:",
     "esbuild": "catalog:",
-    "ts-node": "catalog:",
+    "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },

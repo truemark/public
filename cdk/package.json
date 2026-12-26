@@ -121,7 +121,6 @@
     "@opensearch-project/opensearch": "catalog:",
     "@types/node": "catalog:",
     "esbuild": "catalog:",
-    "ts-node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
