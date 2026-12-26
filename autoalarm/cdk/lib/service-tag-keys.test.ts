@@ -13,14 +13,15 @@
  * Adding, removing, renaming, or reordering a tagKey in the handlers
  * configs without updating service-tag-keys.ts fails this test (and CI).
  */
-import {describe, expect, test} from 'vitest';
-import * as path from 'path';
-import {createRequire} from 'module';
+
 import {buildSync} from 'esbuild';
+import {createRequire} from 'module';
+import * as path from 'path';
+import {describe, expect, test} from 'vitest';
 import {
   NON_CONFIG_TAG_KEYS,
   SERVICE_TAG_KEYS,
-  TagRuleService,
+  type TagRuleService,
 } from './service-tag-keys';
 
 const HANDLERS_CONFIG_INDEX = path.resolve(

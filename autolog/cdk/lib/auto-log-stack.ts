@@ -1,7 +1,7 @@
-import {ExtendedStack, ExtendedStackProps} from 'truemark-cdk-lib/aws-cdk';
-import {Construct} from 'constructs';
+import type {CfnOutput} from 'aws-cdk-lib';
+import type {Construct} from 'constructs';
+import {ExtendedStack, type ExtendedStackProps} from 'truemark-cdk-lib/aws-cdk';
 import {AutoLogConstruct} from './auto-log-construct';
-import {CfnOutput} from 'aws-cdk-lib';
 import * as globals from './globals';
 
 export class AutoLogStack extends ExtendedStack {

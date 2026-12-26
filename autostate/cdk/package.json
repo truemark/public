@@ -13,25 +13,23 @@
     "autostate": "bin/autostate.js"
   },
   "scripts": {
-    "prebuild": "prettier --check . && eslint .",
+    "prebuild": "biome check",
     "build": "tsc",
     "watch": "tsc -w",
     "test": "vitest run --testTimeout=30000",
     "cdk": "cdk",
-    "fmt": "prettier --write ."
+    "fix": "biome check --write .",
+    "fmt": "biome format --write ."
   },
   "devDependencies": {
-    "@eslint/js": "catalog:",
+    "@biomejs/biome": "catalog:",
     "@types/node": "catalog:",
+    "autostate-handlers": "workspace:",
     "aws-cdk": "catalog:",
     "esbuild": "catalog:",
-    "eslint": "catalog:",
-    "prettier": "catalog:",
     "ts-node": "catalog:",
     "typescript": "catalog:",
-    "typescript-eslint": "catalog:",
-    "vitest": "catalog:",
-    "autostate-handlers": "workspace:"
+    "vitest": "catalog:"
   },
   "dependencies": {
     "aws-cdk-lib": "catalog:",

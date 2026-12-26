@@ -1,5 +1,5 @@
-import {string, check, pipe} from 'valibot';
 import {Statistic} from '@aws-sdk/client-cloudwatch';
+import {check, pipe, string} from 'valibot';
 
 /*****************************************************
  *                  STATISTICS SCHEMAS

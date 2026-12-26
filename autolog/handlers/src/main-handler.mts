@@ -1,10 +1,11 @@
+import type {Level} from '@nr1e/logging';
 import * as logging from '@nr1e/logging';
 import {
   createOrUpdateSubscriptionFilter,
   deleteSubscriptionFilter,
   getLogGroupTags,
   getSubscriptionFilter,
-  LogGroupTags,
+  type LogGroupTags,
   parseLogGroupName,
   untagResource,
 } from './cloudwatch-helper.mjs';
@@ -15,7 +16,6 @@ import {
   resolveDeliveryStreamName,
   waitForDeliveryStreamActivation,
 } from './firehose-helper.mjs';
-import {Level} from '@nr1e/logging';
 
 const log = logging.getRootLogger();
 

@@ -1,17 +1,20 @@
 import {
+  CloudWatchClient,
+  ComparisonOperator,
+  ListMetricsCommand,
+  PutMetricAlarmCommand,
+} from '@aws-sdk/client-cloudwatch';
+import {
   DescribeInstancesCommand,
   DescribeTagsCommand,
   EC2Client,
 } from '@aws-sdk/client-ec2';
-import {ComparisonOperator} from '@aws-sdk/client-cloudwatch';
-import {
-  CloudWatchClient,
-  ListMetricsCommand,
-  PutMetricAlarmCommand,
-} from '@aws-sdk/client-cloudwatch';
 import * as logging from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {EC2_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
+  batchPromRulesDeletion,
+  batchUpdatePromRules,
   deleteAlarm,
   doesAlarmExist,
   fetchResourceTags,
@@ -19,18 +22,15 @@ import {
   handleAnomalyAlarms,
   handleStaticAlarms,
   massDeleteAlarms,
-  batchPromRulesDeletion,
-  batchUpdatePromRules,
-  queryPrometheusForService,
   parseMetricAlarmOptions,
+  queryPrometheusForService,
 } from '../alarm-configs/utils/index.mjs';
-import {EC2_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
-  MetricAlarmConfig,
-  MetricAlarmOptions,
-  PathMetrics,
-  Tag,
-  EC2AlarmManagerArray,
+  type EC2AlarmManagerArray,
+  type MetricAlarmConfig,
+  type MetricAlarmOptions,
+  type PathMetrics,
+  type Tag,
   ValidInstanceState,
 } from '../types/index.mjs';
 
@@ -373,7 +373,9 @@ async function handleAlarmCreation(
           [{Name: 'InstanceId', Value: instanceId}],
           updatedDefaults,
         );
-        alarms.forEach((alarmName) => alarmsToKeep.add(alarmName));
+        alarms.forEach((alarmName) => {
+          alarmsToKeep.add(alarmName);
+        });
       } else {
         log
           .warn()
@@ -445,7 +447,9 @@ async function handleAlarmCreation(
             resolvedDefaults,
             path,
           );
-          alarms.forEach((alarmName) => alarmsToKeep.add(alarmName));
+          alarms.forEach((alarmName) => {
+            alarmsToKeep.add(alarmName);
+          });
         }
       } else {
         log
@@ -474,7 +478,9 @@ async function handleAlarmCreation(
         [{Name: 'InstanceId', Value: instanceId}],
         updatedDefaults,
       );
-      alarms.forEach((alarmName) => alarmsToKeep.add(alarmName));
+      alarms.forEach((alarmName) => {
+        alarmsToKeep.add(alarmName);
+      });
       break;
     }
   }
@@ -876,7 +882,6 @@ export async function manageInactiveInstanceAlarms(
 
 export async function getEC2IdAndState(
   // TODO Fix the use of any
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   event: any,
 ): Promise<{instanceId: string; state: ValidInstanceState}> {
   const instanceId = event.resources[0].split('/').pop();

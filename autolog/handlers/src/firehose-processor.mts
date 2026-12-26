@@ -1,7 +1,7 @@
-import {
+import type {
+  FirehoseRecordTransformationStatus,
   FirehoseTransformationEvent,
   FirehoseTransformationResult,
-  FirehoseRecordTransformationStatus,
 } from 'aws-lambda';
 
 // CloudWatch Logs event interface
