@@ -1,6 +1,6 @@
 {
   "name": "autostate-handlers",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "private": true,
   "description": "Lambda handlers for AutoState.",
   "homepage": "https://github.com/truemark/public/tree/main/autostate",
