@@ -3,14 +3,14 @@ import {
   ElasticLoadBalancingV2Client,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
 import * as logging from '@nr1e/logging';
-import {LoadBalancerIdentifiers, Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {ALB_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {ALB_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {LoadBalancerIdentifiers, Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('alb-modules');
 const region = process.env.AWS_REGION;
@@ -101,7 +101,6 @@ function extractAlbNameFromArn(
 }
 
 // TODO Fix the use of any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function parseALBEventAndCreateAlarms(event: any): Promise<{
   loadBalancerArn: string;
   eventType: string;

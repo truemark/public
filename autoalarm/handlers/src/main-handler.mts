@@ -1,14 +1,14 @@
-import {
+import * as logging from '@nr1e/logging';
+import type {
   Handler,
-  SQSEvent,
-  SQSBatchResponse,
   SQSBatchItemFailure,
+  SQSBatchResponse,
+  SQSEvent,
   SQSRecord,
 } from 'aws-lambda';
-import * as logging from '@nr1e/logging';
-import * as ServiceModules from './service-modules/_index.mjs';
 import {routeEvent} from './event-router.mjs';
-import {EC2AlarmManagerArray} from './types/index.mjs';
+import * as ServiceModules from './service-modules/_index.mjs';
+import type {EC2AlarmManagerArray} from './types/index.mjs';
 
 // Initialize logging
 //TODO: maybe initialize logging in src so we can get child loggers across all modules
@@ -28,7 +28,6 @@ const log = logging.initialize({
  */
 interface EC2EventRecord {
   // TODO Fix the use of any
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   event: any;
   record: SQSRecord;
 }
@@ -239,7 +238,6 @@ export const handler: Handler = async (
 
   for (const record of event.Records) {
     // Parse the body of the SQS message into a json object
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let parsedBody: any;
     try {
       parsedBody = JSON.parse(record.body);

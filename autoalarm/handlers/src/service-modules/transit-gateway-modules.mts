@@ -1,13 +1,13 @@
-import {EC2Client, DescribeTagsCommand} from '@aws-sdk/client-ec2';
+import {DescribeTagsCommand, EC2Client} from '@aws-sdk/client-ec2';
 import * as logging from '@nr1e/logging';
-import {Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {TRANSIT_GATEWAY_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {TRANSIT_GATEWAY_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('transit-gateway-modules');
 const region = process.env.AWS_REGION;
@@ -79,7 +79,6 @@ function extractTransitGatewayNameFromArn(arn: string): string {
 }
 
 export async function parseTransitGatewayEventAndCreateAlarms(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   event: any,
 ): Promise<{
   transitGatewayId: string;

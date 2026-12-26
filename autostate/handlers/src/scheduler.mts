@@ -1,29 +1,29 @@
-import * as arnparser from '@aws-sdk/util-arn-parser';
-import * as cron from 'cron-parser';
-import type {CronExpression} from 'cron-parser';
 import {
   DescribeInstancesCommand,
   EC2Client,
-  Instance,
-  Tag,
+  type Instance,
+  type Tag,
 } from '@aws-sdk/client-ec2';
-import {SFNClient, StartExecutionCommand} from '@aws-sdk/client-sfn';
-import {DateTime} from 'luxon';
+import {
+  DescribeServicesCommand,
+  ECSClient,
+  type Tag as EcsTag,
+  ListTagsForResourceCommand,
+  type Service,
+} from '@aws-sdk/client-ecs';
 import {
   DescribeDBClustersCommand,
   DescribeDBInstancesCommand,
   DescribeEventsCommand,
   RDSClient,
+  type Tag as RdsTag,
   SourceType,
-  Tag as RdsTag,
 } from '@aws-sdk/client-rds';
-import {
-  DescribeServicesCommand,
-  ECSClient,
-  ListTagsForResourceCommand,
-  Service,
-  Tag as EcsTag,
-} from '@aws-sdk/client-ecs';
+import {SFNClient, StartExecutionCommand} from '@aws-sdk/client-sfn';
+import * as arnparser from '@aws-sdk/util-arn-parser';
+import type {CronExpression} from 'cron-parser';
+import * as cron from 'cron-parser';
+import {DateTime} from 'luxon';
 
 const ec2Client = new EC2Client({});
 const rdsClient = new RDSClient({});
@@ -31,7 +31,10 @@ const sfnClient = new SFNClient({});
 const ecsClient = new ECSClient({});
 
 type ResourceType =
-  'ec2-instance' | 'rds-instance' | 'rds-cluster' | 'ecs-service';
+  | 'ec2-instance'
+  | 'rds-instance'
+  | 'rds-cluster'
+  | 'ecs-service';
 type Action = 'start' | 'stop' | 'reboot' | 'terminate';
 type State = 'stopped' | 'running' | 'terminated' | 'other';
 
@@ -50,7 +53,7 @@ interface AutoStateTags {
 export function cyrb53(str: string, seed: number = 0): number {
   let h1 = 0xdeadbeef ^ seed,
     h2 = 0x41c6ce57 ^ seed;
-  for (let i = 0, ch; i < str.length; i++) {
+  for (let i = 0, ch: number; i < str.length; i++) {
     ch = str.charCodeAt(i);
     h1 = Math.imul(h1 ^ ch, 2654435761);
     h2 = Math.imul(h2 ^ ch, 1597334677);
@@ -199,7 +202,7 @@ function nextAction(
   resource: AutoStateResource,
   priorAction?: AutoStateAction,
 ): AutoStateAction | undefined {
-  let selected = undefined;
+  let selected: AutoStateAction | undefined;
   const actions = [
     ...cronActions(resource),
     ...durationActions(resource, priorAction),
@@ -287,7 +290,7 @@ function toCamelCase(str: string): string {
 }
 
 function getEc2CreateTime(instance: Instance): Date {
-  let date: Date | undefined = undefined;
+  let date: Date | undefined;
   for (const blockDeviceMapping of instance.BlockDeviceMappings ?? []) {
     if (blockDeviceMapping.Ebs?.AttachTime) {
       if (date === undefined || blockDeviceMapping.Ebs.AttachTime < date) {
@@ -310,7 +313,7 @@ function getEc2Tags(tags?: Tag[]): AutoStateTags {
         tag.Key === 'autostate:timezone'
       ) {
         // TODO Fix me
-        // @ts-ignore
+        // @ts-expect-error
         tags[toCamelCase(tag.Key.replace('autostate:', ''))] = tag.Value.trim();
       }
       return tags;
@@ -345,7 +348,7 @@ async function describeEc2Instances(
       resources.push({
         type: 'ec2-instance',
         // TODO Fix me
-        // @ts-ignore
+        // @ts-expect-error
         id: instance.InstanceId,
         createTime: getEc2CreateTime(instance).toISOString(),
         startTime: instance.LaunchTime!.toISOString(), // TODO suspect with the !
@@ -402,7 +405,7 @@ function rdsTags(tags?: RdsTag[]): AutoStateTags {
         tag.Key === 'autostate:final-snapshot-identifier'
       ) {
         // TODO Fix me
-        // @ts-ignore
+        // @ts-expect-error
         tags[toCamelCase(tag.Key.replace('autostate:', ''))] = tag.Value.trim();
       }
       return tags;
@@ -483,7 +486,7 @@ async function describeRdsClusters(
         clusterId,
       ).then((date) => date.toISOString());
       // TODO Fix me
-      // @ts-ignore
+      // @ts-expect-error
       const instanceIds: AutoStateRdsClusterInstance[] =
         cluster.DBClusterMembers?.map((member) => {
           return {id: member.DBInstanceIdentifier};
@@ -521,13 +524,13 @@ async function describeRdsClusters(
 }
 
 function getEcsServiceStartTime(service: Service): Date {
-  let date: Date | undefined = undefined;
+  let date: Date | undefined;
   for (const deployment of service.deployments ?? []) {
     if (date === undefined) {
       date = deployment.updatedAt;
     }
     // TODO Fix me
-    // @ts-ignore
+    // @ts-expect-error
     if (deployment.updatedAt > date) {
       date = deployment.updatedAt;
     }
@@ -562,7 +565,7 @@ function ecsTags(tags?: EcsTag[]): AutoStateTags {
         tag.key === 'autostate:desired-count'
       ) {
         // TODO Fix me
-        // @ts-ignore
+        // @ts-expect-error
         tags[toCamelCase(tag.key.replace('autostate:', ''))] = tag.value.trim();
       }
       return tags;
@@ -588,7 +591,7 @@ async function describeEcsService(
   );
   for (const service of output.services ?? []) {
     // TODO Fix me
-    // @ts-ignore
+    // @ts-expect-error
     const tags = ecsTags(await listTagsForEcsResource(service.serviceArn));
     const tagsHash = hashTagsV1(tags);
     let state: State = 'other';
@@ -604,7 +607,7 @@ async function describeEcsService(
     resources.push({
       type: 'ecs-service',
       // TODO Fix me
-      // @ts-ignore
+      // @ts-expect-error
       id: service.serviceArn,
       createTime: service.createdAt?.toISOString() ?? new Date().toISOString(),
       startTime: getEcsServiceStartTime(service).toISOString(),
@@ -647,13 +650,13 @@ export async function processStateAction(
   stateMachineArn: string,
   action: AutoStateAction,
   // TODO Fix me
-  // @ts-ignore
+  // @ts-expect-error
 ): Promise<AutoStateActionResult | undefined> {
   console.log(
     `Processing ${action.action} of ${action.resourceType} ${action.resourceId} at ${action.when}`,
   );
   // TODO Fix me
-  // @ts-ignore
+  // @ts-expect-error
   let resources = [];
   if (action.resourceType === 'ec2-instance') {
     resources = await describeEc2Instances([action.resourceId]);
@@ -671,7 +674,7 @@ export async function processStateAction(
     return {...action, execute: false, reason: 'Instance no longer exists'};
   }
   // TODO Fix me
-  // @ts-ignore
+  // @ts-expect-error
   const resource = resources[0];
   const tagsHash = hashTagsV1(resource.tags);
   if (tagsHash !== action.tagHash) {
@@ -796,7 +799,7 @@ export async function handleCloudWatchEvent(
     resources.push(
       ...(await describeEc2Instances(
         // TODO Fix me
-        // @ts-ignore
+        // @ts-expect-error
         event.resources.map((arn) =>
           arnparser.parse(arn).resource.replace('instance/', ''),
         ),
@@ -847,10 +850,10 @@ export async function handleCloudWatchEvent(
 
 export async function handler(event: unknown): Promise<unknown> {
   // TODO Fix me
-  // @ts-ignore
+  // @ts-expect-error
   const stateMachineArn = event.StateMachine.Id;
   // TODO Fix me
-  // @ts-ignore
+  // @ts-expect-error
   const input = event.Execution.Input;
   if (input.detail) {
     return handleCloudWatchEvent(stateMachineArn, input);

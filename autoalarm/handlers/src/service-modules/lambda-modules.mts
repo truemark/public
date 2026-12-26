@@ -1,13 +1,13 @@
 import {LambdaClient, ListTagsCommand} from '@aws-sdk/client-lambda';
 import * as logging from '@nr1e/logging';
-import {Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {LAMBDA_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {LAMBDA_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('lambda-modules');
 const region = process.env.AWS_REGION;
@@ -113,7 +113,6 @@ function extractFunctionName(functionArnOrName: string): string {
 }
 
 export async function parseLambdaEventAndCreateAlarms(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   event: Record<string, any>,
 ): Promise<{
   functionArn: string;

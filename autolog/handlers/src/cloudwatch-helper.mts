@@ -1,4 +1,3 @@
-import * as logging from '@nr1e/logging';
 import {
   CloudWatchLogsClient,
   DeleteSubscriptionFilterCommand,
@@ -8,6 +7,7 @@ import {
   UntagResourceCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
 import * as arnp from '@aws-sdk/util-arn-parser';
+import * as logging from '@nr1e/logging';
 
 const log = logging.getLogger('cloudwatch-helper');
 const client = new CloudWatchLogsClient({});

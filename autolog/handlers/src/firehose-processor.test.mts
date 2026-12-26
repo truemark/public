@@ -1,5 +1,5 @@
+import type {FirehoseTransformationEvent} from 'aws-lambda';
 import {describe, expect, test} from 'vitest';
-import {FirehoseTransformationEvent} from 'aws-lambda';
 import {handler} from './firehose-processor.mjs';
 
 function transform(messages: string[]) {

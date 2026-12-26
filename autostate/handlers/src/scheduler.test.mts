@@ -1,9 +1,9 @@
-import {afterEach, describe, expect, test, vi} from 'vitest';
 import {
   DBClusterNotFoundFault,
   DBInstanceNotFoundFault,
   RDSClient,
 } from '@aws-sdk/client-rds';
+import {afterEach, describe, expect, test, vi} from 'vitest';
 import {processStateAction} from './scheduler.mjs';
 
 const STATE_MACHINE_ARN =

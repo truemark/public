@@ -1,19 +1,19 @@
-import * as logging from '@nr1e/logging';
 import {
   CloudWatchLogsClient,
   ListTagsForResourceCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
+import * as logging from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
-import {SQSRecord} from 'aws-lambda';
-import {Tag} from '../types/index.mjs';
+import type {SQSRecord} from 'aws-lambda';
+import {LOGGROUP_CONFIGS} from '../alarm-configs/loggroup-configs.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   findArnInEvent,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {LOGGROUP_CONFIGS} from '../alarm-configs/loggroup-configs.mjs';
-import {Dimension} from '../types/module-types.mjs';
+import type {Tag} from '../types/index.mjs';
+import type {Dimension} from '../types/module-types.mjs';
 
 const log: logging.Logger = logging.getLogger('loggroup-modules');
 const region = process.env.AWS_REGION;

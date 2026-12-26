@@ -1,9 +1,6 @@
-import {Construct} from 'constructs';
-import {MainFunction} from './main-function';
-import {FirehoseProcessorFunction} from './firehose-processor-function';
-import {StandardQueue} from 'truemark-cdk-lib/aws-sqs';
-import {LambdaFunction} from 'aws-cdk-lib/aws-events-targets';
+import {RemovalPolicy, Stack} from 'aws-cdk-lib';
 import {Rule} from 'aws-cdk-lib/aws-events';
+import {LambdaFunction} from 'aws-cdk-lib/aws-events-targets';
 import {
   Effect,
   PolicyStatement,
@@ -11,7 +8,10 @@ import {
   ServicePrincipal,
 } from 'aws-cdk-lib/aws-iam';
 import {LogGroup, RetentionDays} from 'aws-cdk-lib/aws-logs';
-import {RemovalPolicy, Stack} from 'aws-cdk-lib';
+import {Construct} from 'constructs';
+import {StandardQueue} from 'truemark-cdk-lib/aws-sqs';
+import {FirehoseProcessorFunction} from './firehose-processor-function';
+import {MainFunction} from './main-function';
 
 export class AutoLogConstruct extends Construct {
   constructor(scope: Construct, id: string) {
@@ -105,7 +105,7 @@ export class AutoLogConstruct extends Construct {
         source: ['aws.tag'],
         detailType: ['Tag Change on Resource'],
         detail: {
-          'service': ['logs'],
+          service: ['logs'],
           'resource-type': ['log-group'],
           'changed-tag-keys': ['autolog:dest', 'autolog:disabled'],
         },

@@ -1,10 +1,10 @@
-import {NodejsFunction} from 'aws-cdk-lib/aws-lambda-nodejs';
-import {Construct} from 'constructs';
-import {Architecture, Runtime} from 'aws-cdk-lib/aws-lambda';
 import {Duration} from 'aws-cdk-lib';
-import {RetentionDays} from 'aws-cdk-lib/aws-logs';
-import * as path from 'path';
 import {PolicyStatement} from 'aws-cdk-lib/aws-iam';
+import {Architecture, Runtime} from 'aws-cdk-lib/aws-lambda';
+import {NodejsFunction} from 'aws-cdk-lib/aws-lambda-nodejs';
+import {RetentionDays} from 'aws-cdk-lib/aws-logs';
+import type {Construct} from 'constructs';
+import * as path from 'path';
 
 interface SchedulerFunctionProps {
   readonly tagPrefix: string;

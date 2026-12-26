@@ -2,8 +2,8 @@
 import 'source-map-support/register';
 import {ExtendedApp} from 'truemark-cdk-lib/aws-cdk';
 import {AutoLogStack} from '../lib/auto-log-stack';
-import {isSupportedRegion, SupportedRegions} from '../lib/regions';
 import * as globals from '../lib/globals';
+import {isSupportedRegion, SupportedRegions} from '../lib/regions';
 
 const app = new ExtendedApp({
   standardTags: {
