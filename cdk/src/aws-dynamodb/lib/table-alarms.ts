@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {type Duration, Token} from 'aws-cdk-lib';
+import {type Duration, Stack, Token} from 'aws-cdk-lib';
 import type {ITable} from 'aws-cdk-lib/aws-dynamodb';
 import {MonitoringNamingStrategy} from 'cdk-monitoring-constructs';
 import type {
@@ -175,28 +175,32 @@ export class TableAlarms extends AlarmsBase<
       }
       const onDashboards =
         this.props.addGlobalSecondaryIndexesToDashboards ?? false;
+      const readThrottles = this.toRecord<ThrottledEventsThreshold>(
+        'maxReadThrottledEventsCount',
+        'maxThrottledEventsThreshold',
+        0,
+      );
+      const writeThrottles = this.toRecord<ThrottledEventsThreshold>(
+        'maxWriteThrottledEventsCount',
+        'maxThrottledEventsThreshold',
+        0,
+      );
       this.monitoringFacade.monitorDynamoTableGlobalSecondaryIndex({
         table: this.props.table,
         globalSecondaryIndexName: indexName,
-        alarmFriendlyName: this.indexAlarmName(indexName),
+        // Only an alarm uses the name, and working one out can throw.
+        alarmFriendlyName:
+          readThrottles === undefined && writeThrottles === undefined
+            ? undefined
+            : this.indexAlarmName(indexName),
         addToSummaryDashboard:
           onDashboards && (this.props.addToSummaryDashboard ?? true),
         addToDetailDashboard:
           onDashboards && (this.props.addToDetailDashboard ?? true),
         addToAlarmDashboard:
           onDashboards && (this.props.addToAlarmDashboard ?? true),
-        addReadThrottledEventsCountAlarm:
-          this.toRecord<ThrottledEventsThreshold>(
-            'maxReadThrottledEventsCount',
-            'maxThrottledEventsThreshold',
-            0,
-          ),
-        addWriteThrottledEventsCountAlarm:
-          this.toRecord<ThrottledEventsThreshold>(
-            'maxWriteThrottledEventsCount',
-            'maxThrottledEventsThreshold',
-            0,
-          ),
+        addReadThrottledEventsCountAlarm: readThrottles,
+        addWriteThrottledEventsCountAlarm: writeThrottles,
       });
     }
   }
@@ -213,29 +217,43 @@ export class TableAlarms extends AlarmsBase<
   private indexAlarmName(indexName: string): string {
     const table = this.props.table;
     const tableName = this.tableAlarmName();
+    // An index name that is a token cannot be part of the name, which becomes
+    // a construct id, so only what it resolves to goes into the hash.
+    const tokenIndex = Token.isUnresolved(indexName);
     const hash = createHash('sha256')
-      .update(`${table.node.addr}/${indexName}`)
+      .update(
+        `${table.node.addr}/${
+          tokenIndex
+            ? JSON.stringify(Stack.of(table).resolve(indexName))
+            : indexName
+        }`,
+      )
       .digest('hex')
       .slice(0, 8);
+    const names = tokenIndex ? [tableName] : [tableName, indexName];
     const prefix = (
       this.monitoringFacade as unknown as {
         alarmFactoryDefaults: AlarmFactoryDefaults;
       }
     ).alarmFactoryDefaults.alarmNamePrefix;
-    if ([prefix, tableName, indexName].some((v) => Token.isUnresolved(v))) {
-      return [tableName, indexName, hash].join('-');
+    if (Token.isUnresolved(prefix) || Token.isUnresolved(tableName)) {
+      return [...names, hash].join('-');
     }
-    // prefix-table-index-hash, then the ending
+    // the prefix, the names and the hash with a dash between, then the ending
     const room =
       ALARM_NAME_MAX_LENGTH -
       INDEX_ALARM_NAME_ENDING.length -
       prefix.length -
       hash.length -
-      3;
+      names.length -
+      1;
     if (room < 0) {
       throw new Error(
         `The alarm name prefix is ${prefix.length} characters, which leaves no room for the alarms of index ${indexName} within the ${ALARM_NAME_MAX_LENGTH} characters of a CloudWatch alarm name. Shorten the alarmNamePrefix of the MonitoringFacade by at least ${-room} characters.`,
       );
+    }
+    if (tokenIndex) {
+      return `${tableName.slice(0, room)}-${hash}`;
     }
     const indexLength = Math.min(
       indexName.length,

@@ -1,3 +1,4 @@
+import {CfnParameter} from 'aws-cdk-lib';
 import {Match, Template} from 'aws-cdk-lib/assertions';
 import {AttributeType, Billing} from 'aws-cdk-lib/aws-dynamodb';
 import {MonitoringFacade} from 'cdk-monitoring-constructs';
@@ -6,6 +7,7 @@ import {expect, test} from 'vitest';
 import {ExtendedStack} from '../../aws-cdk/index';
 import {HelperTest, ResourceType} from '../../helper.test';
 import {ExtendedTableV2} from './extended-table-v2';
+import type {TableAlarmsCategoryOptions} from './table-alarms';
 
 test('Create TableV2', () => {
   const stack = HelperTest.stack();
@@ -173,11 +175,15 @@ test('Index alarm names fit CloudWatch when the table and index names are long',
   expect(Math.max(...names.map((name) => name.length))).toBe(255);
 });
 
-const tableWithAlarmNamePrefix = (prefixLength: number) => {
+const tableWithAlarmNamePrefix = (
+  prefixLength: number,
+  criticalAlarmOptions?: TableAlarmsCategoryOptions,
+) => {
   const stack = HelperTest.stack();
   new ExtendedTableV2(stack, 'T', {
     partitionKey: {name: 'Pk', type: AttributeType.STRING},
     billing: Billing.onDemand(),
+    criticalAlarmOptions,
     monitoringFacade: new MonitoringFacade(stack, 'LongPrefix', {
       alarmFactoryDefaults: {
         actionsEnabled: true,
@@ -208,5 +214,38 @@ test('Index alarm names fit CloudWatch under the longest alarm name prefix they 
 test('An alarm name prefix that leaves no room for an index alarm name is rejected', () => {
   expect(() => tableWithAlarmNamePrefix(213)).toThrow(
     /Shorten the alarmNamePrefix of the MonitoringFacade by at least 1 characters/,
+  );
+});
+
+test('An alarm name prefix of any length is accepted when the index alarms are turned off', () => {
+  const stack = tableWithAlarmNamePrefix(213, {
+    maxReadThrottledEventsCount: -1,
+    maxWriteThrottledEventsCount: -1,
+  });
+  // only the table's system error alarm is left
+  Template.fromStack(stack).resourceCountIs(ResourceType.CLOUDWATCH_ALARM, 1);
+});
+
+test('An index named by a token gets alarms named without it', () => {
+  const stack = HelperTest.stack();
+  const indexName = new CfnParameter(stack, 'IndexName').valueAsString;
+  new ExtendedTableV2(stack, 'Orders', {
+    partitionKey: {name: 'Pk', type: AttributeType.STRING},
+    billing: Billing.onDemand(),
+    globalSecondaryIndexes: [
+      {
+        indexName,
+        partitionKey: {name: 'Gs1Pk', type: AttributeType.STRING},
+      },
+    ],
+  });
+  const template = Template.fromStack(stack);
+  template.hasResourceProperties(ResourceType.CLOUDWATCH_ALARM, {
+    AlarmName: indexAlarmName('TestStack-Orders'),
+  });
+  // the metrics still follow the token
+  const alarms = template.findResources(ResourceType.CLOUDWATCH_ALARM);
+  expect(JSON.stringify(alarms)).toContain(
+    '{"Name":"GlobalSecondaryIndexName","Value":{"Ref":"IndexName"}}',
   );
 });
