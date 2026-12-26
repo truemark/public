@@ -1,5 +1,5 @@
 {
-  "app": "npx ts-node --prefer-ts-exts bin/auto-log.ts",
+  "app": "npx tsx bin/auto-log.ts",
   "watch": {
     "include": ["**", "../handlers/src/**"],
     "exclude": [

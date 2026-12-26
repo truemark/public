@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import 'source-map-support/register';
 import {ExtendedApp} from 'truemark-cdk-lib/aws-cdk';
 import {AutoLogStack} from '../lib/auto-log-stack';
 import * as globals from '../lib/globals';
