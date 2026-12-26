@@ -1,18 +1,91 @@
+import {ArnFormat, Names, type RemovalPolicy, Stack} from 'aws-cdk-lib';
+import {LogGroup, RetentionDays} from 'aws-cdk-lib/aws-logs';
 import {
   CfnLoggingConfiguration,
   CfnWebACL,
-  CfnWebACLProps,
+  type CfnWebACLProps,
 } from 'aws-cdk-lib/aws-wafv2';
-import {LogGroup, RetentionDays} from 'aws-cdk-lib/aws-logs';
-import {ExtendedConstruct} from '../../aws-cdk';
-import {Construct} from 'constructs';
+import type {Construct} from 'constructs';
+import {ExtendedConstruct} from '../../aws-cdk/index';
 import {WebAclRuleBuilder} from './web-acl-rule-builder';
 
 export type WebAclScope = 'CLOUDFRONT' | 'REGIONAL';
 
+export type WebAclRuleGroupsMode = 'count' | 'active';
+
+const DEFAULT_GEO_COUNTRIES = ['CN', 'RU', 'KP'];
+
+export interface WebAclLoginRateLimitOptions {
+  /**
+   * Requests whose URI path starts with this value are counted.
+   */
+  readonly path: string;
+  /**
+   * Requests allowed per source IP in five minutes. Users behind a shared IP
+   * share the limit. Behind a proxy the source IP is the proxy's, so use
+   * WebAclRuleBuilder.rateBasedRuleForwardedIp() there instead.
+   */
+  readonly limit: number;
+  /**
+   * What to do with requests over the limit.
+   *
+   * @default 'block'
+   */
+  readonly action?: 'count' | 'block';
+}
+
+export interface WebAclBaselineRulesOptions {
+  /**
+   * Include the AWS Common Rule Set.
+   *
+   * @default true
+   */
+  readonly commonRuleSet?: boolean;
+  /**
+   * Include the AWS Known Bad Inputs Rule Set.
+   *
+   * @default true
+   */
+  readonly knownBadInputs?: boolean;
+  /**
+   * Include the AWS Anonymous IP List.
+   *
+   * @default true
+   */
+  readonly anonymousIpList?: boolean;
+  /**
+   * Include the Amazon IP Reputation List.
+   *
+   * @default true
+   */
+  readonly ipReputationList?: boolean;
+  /**
+   * Count source IPs that send more than this many requests in five minutes.
+   * Never blocks. Set to false to leave the rule out.
+   *
+   * @default 100
+   */
+  readonly rateLimit?: number | false;
+  /**
+   * Count requests from these countries. Never blocks. Set to an empty array to
+   * leave the rule out.
+   *
+   * @default ['CN', 'RU', 'KP']
+   */
+  readonly geoCountries?: string[];
+  /**
+   * Rate limit a login path.
+   *
+   * @default - no login rate limit
+   */
+  readonly loginRateLimit?: WebAclLoginRateLimitOptions;
+}
+
 /**
  * Builder for creating WAFv2 WebACLs with a fluent API.
  * Similar to DistributionBuilder for CloudFront distributions.
+ *
+ * The WebACL starts with no rules. Call withBaselineRules() for a standard set.
  */
 export class WebAclBuilder extends ExtendedConstruct {
   private _name?: string;
@@ -21,34 +94,14 @@ export class WebAclBuilder extends ExtendedConstruct {
   private _description?: string;
   private _visibilityConfig?: CfnWebACL.VisibilityConfigProperty;
   private _logRetention?: RetentionDays;
+  private _logRemovalPolicy?: RemovalPolicy;
   private _enableLogging: boolean = true;
   private _customResponseBodies?: {
     [key: string]: CfnWebACL.CustomResponseBodyProperty;
   };
   private _tokenDomains?: string[];
-
+  private ruleGroupsMode: WebAclRuleGroupsMode = 'count';
   private rules: WebAclRuleBuilder[] = [];
-  private nextPriority: number = 0;
-
-  // Track which default AWS managed rules to include
-  private includeCommonRuleSet: boolean = true;
-  private includeKnownBadInputs: boolean = true;
-  private includeAnonymousIpList: boolean = true;
-  private includeIpReputationList: boolean = true;
-
-  // Track which default custom rules to include
-  private includeAllEndpointsRateLimit: boolean = true;
-  private includeSpecificEndpointRateLimit: boolean = true;
-  private includeGeoBlocking: boolean = true;
-
-  // Configuration for default custom rules
-  private allEndpointsRateLimit: number = 100;
-  private specificEndpointRateLimit: number = 20;
-  private specificEndpointPath: string = '/api/login';
-  private geoBlockCountries: string[] = ['CN', 'RU', 'KP'];
-
-  // Store mode for managed rules (count or active/none)
-  private managedRulesMode: 'count' | 'active' = 'count';
 
   constructor(scope: Construct, id: string, wafScope: WebAclScope) {
     super(scope, id);
@@ -56,7 +109,7 @@ export class WebAclBuilder extends ExtendedConstruct {
   }
 
   /**
-   * Sets the name of the WebACL.
+   * Sets the name of the WebACL. CloudFormation generates one by default.
    */
   name(name: string): WebAclBuilder {
     this._name = name;
@@ -72,7 +125,7 @@ export class WebAclBuilder extends ExtendedConstruct {
   }
 
   /**
-   * Sets the default action (allow or block).
+   * Sets the default action to allow. This is the default.
    */
   defaultAllow(): WebAclBuilder {
     this._defaultAction = {allow: {}};
@@ -112,7 +165,18 @@ export class WebAclBuilder extends ExtendedConstruct {
   }
 
   /**
-   * Enables or disables logging.
+   * Sets the removal policy of the log group. Its name is fixed, so a retained
+   * group must be deleted before the same stack can be deployed again.
+   *
+   * @default RemovalPolicy.RETAIN
+   */
+  logRemovalPolicy(policy: RemovalPolicy): WebAclBuilder {
+    this._logRemovalPolicy = policy;
+    return this;
+  }
+
+  /**
+   * Enables or disables logging to CloudWatch Logs. Enabled by default.
    */
   enableLogging(enabled: boolean): WebAclBuilder {
     this._enableLogging = enabled;
@@ -138,116 +202,79 @@ export class WebAclBuilder extends ExtendedConstruct {
   }
 
   /**
-   * Sets the mode for AWS managed rule groups (count for testing, active for production).
+   * Sets the mode of every rule group in the WebACL, whenever it was added:
+   * 'count' for testing, 'active' to enforce. A rule that calls overrideCount()
+   * or overrideNone() keeps its own setting.
+   *
+   * @default 'count'
    */
-  managedRuleGroupsMode(mode: 'count' | 'active'): WebAclBuilder {
-    this.managedRulesMode = mode;
+  managedRuleGroupsMode(mode: WebAclRuleGroupsMode): WebAclBuilder {
+    this.ruleGroupsMode = mode;
     return this;
   }
 
   /**
-   * Configures which default AWS managed rule groups to include.
-   * By default, all are included. Call this to customize.
+   * Returns the mode set with managedRuleGroupsMode().
    */
-  defaultManagedRules(options: {
-    commonRuleSet?: boolean;
-    knownBadInputs?: boolean;
-    anonymousIpList?: boolean;
-    ipReputationList?: boolean;
-  }): WebAclBuilder {
-    if (options.commonRuleSet !== undefined) {
-      this.includeCommonRuleSet = options.commonRuleSet;
-    }
-    if (options.knownBadInputs !== undefined) {
-      this.includeKnownBadInputs = options.knownBadInputs;
-    }
-    if (options.anonymousIpList !== undefined) {
-      this.includeAnonymousIpList = options.anonymousIpList;
-    }
-    if (options.ipReputationList !== undefined) {
-      this.includeIpReputationList = options.ipReputationList;
-    }
-    return this;
+  getRuleGroupsMode(): WebAclRuleGroupsMode {
+    return this.ruleGroupsMode;
   }
 
   /**
-   * Configures which default custom rules to include.
-   * By default, all are included (rate limiting and geo-blocking).
+   * Adds the standard rules: four AWS managed rule groups, plus a rate limit and
+   * a geo match that only count. Turn a rule off here before adding your own
+   * version of it, because rule names must be unique.
    */
-  defaultCustomRules(options: {
-    allEndpointsRateLimit?: boolean;
-    specificEndpointRateLimit?: boolean;
-    geoBlocking?: boolean;
-  }): WebAclBuilder {
-    if (options.allEndpointsRateLimit !== undefined) {
-      this.includeAllEndpointsRateLimit = options.allEndpointsRateLimit;
+  withBaselineRules(options: WebAclBaselineRulesOptions = {}): WebAclBuilder {
+    if (options.commonRuleSet ?? true) {
+      this.addCommonRuleSet();
     }
-    if (options.specificEndpointRateLimit !== undefined) {
-      this.includeSpecificEndpointRateLimit = options.specificEndpointRateLimit;
+    if (options.knownBadInputs ?? true) {
+      this.addKnownBadInputsRuleSet();
     }
-    if (options.geoBlocking !== undefined) {
-      this.includeGeoBlocking = options.geoBlocking;
+    if (options.anonymousIpList ?? true) {
+      this.addAnonymousIpList();
     }
-    return this;
-  }
+    if (options.ipReputationList ?? true) {
+      this.addIpReputationList();
+    }
 
-  /**
-   * Configures rate limiting thresholds and endpoint.
-   */
-  rateLimitConfig(options: {
-    allEndpointsLimit?: number;
-    specificEndpointLimit?: number;
-    specificEndpointPath?: string;
-  }): WebAclBuilder {
-    if (options.allEndpointsLimit !== undefined) {
-      this.allEndpointsRateLimit = options.allEndpointsLimit;
+    // The rule only counts, so a low threshold reports heavy clients without
+    // affecting them.
+    const rateLimit = options.rateLimit ?? 100;
+    if (rateLimit !== false) {
+      this.rule('RateLimit-AllEndpoints')
+        .rateBasedRule(rateLimit)
+        .countAction()
+        .visibilityConfig('RateLimitAllEndpointsMetric');
     }
-    if (options.specificEndpointLimit !== undefined) {
-      this.specificEndpointRateLimit = options.specificEndpointLimit;
+
+    const login = options.loginRateLimit;
+    if (login !== undefined) {
+      const rule = this.rule('RateLimit-Login')
+        .rateBasedRule(login.limit, {
+          byteMatchStatement: {
+            searchString: login.path,
+            fieldToMatch: {uriPath: {}},
+            positionalConstraint: 'STARTS_WITH',
+            textTransformations: [{priority: 0, type: 'NONE'}],
+          },
+        })
+        .visibilityConfig('RateLimitLoginMetric');
+      if (login.action === 'count') {
+        rule.countAction();
+      } else {
+        rule.blockAction();
+      }
     }
-    if (options.specificEndpointPath !== undefined) {
-      this.specificEndpointPath = options.specificEndpointPath;
+
+    const geoCountries = options.geoCountries ?? DEFAULT_GEO_COUNTRIES;
+    if (geoCountries.length > 0) {
+      this.rule('GeoCount-HighRiskCountries')
+        .geoMatchRule(geoCountries)
+        .countAction()
+        .visibilityConfig('GeoCountHighRiskCountriesMetric');
     }
-    return this;
-  }
-
-  /**
-   * Configures geo-blocking countries.
-   */
-  geoBlockingConfig(countryCodes: string[]): WebAclBuilder {
-    this.geoBlockCountries = countryCodes;
-    return this;
-  }
-
-  /**
-   * Disables all default AWS managed rule groups.
-   * Use this if you want to manually add only specific rules.
-   */
-  noDefaultManagedRules(): WebAclBuilder {
-    this.includeCommonRuleSet = false;
-    this.includeKnownBadInputs = false;
-    this.includeAnonymousIpList = false;
-    this.includeIpReputationList = false;
-    return this;
-  }
-
-  /**
-   * Disables all default custom rules (rate limiting and geo-blocking).
-   * Use this if you want to manually configure these rules.
-   */
-  noDefaultCustomRules(): WebAclBuilder {
-    this.includeAllEndpointsRateLimit = false;
-    this.includeSpecificEndpointRateLimit = false;
-    this.includeGeoBlocking = false;
-    return this;
-  }
-
-  /**
-   * Disables all default rules (both AWS managed and custom rules).
-   */
-  noDefaultRules(): WebAclBuilder {
-    this.noDefaultManagedRules();
-    this.noDefaultCustomRules();
     return this;
   }
 
@@ -255,266 +282,121 @@ export class WebAclBuilder extends ExtendedConstruct {
    * Adds AWS Managed Rules Common Rule Set.
    */
   addCommonRuleSet(excludedRules?: string[]): WebAclBuilder {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `CommonRuleSet-${this.nextPriority}`,
+    return this.addAwsManagedRuleGroup(
+      'AWSManagedRulesCommonRuleSet',
+      'AWS-AWSManagedRulesCommonRuleSet',
+      excludedRules,
     );
-    builder
-      .name('AWS-AWSManagedRulesCommonRuleSet')
-      .priority(this.nextPriority++)
-      .awsManagedRuleGroup('AWSManagedRulesCommonRuleSet', excludedRules)
-      .visibilityConfig('AWSManagedRulesCommonRuleSetMetric');
-
-    if (this.managedRulesMode === 'active') {
-      builder.overrideNone();
-    } else {
-      builder.overrideCount();
-    }
-
-    this.rules.push(builder);
-    return this;
   }
 
   /**
    * Adds AWS Managed Rules Known Bad Inputs Rule Set.
    */
   addKnownBadInputsRuleSet(excludedRules?: string[]): WebAclBuilder {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `KnownBadInputsRuleSet-${this.nextPriority}`,
+    return this.addAwsManagedRuleGroup(
+      'AWSManagedRulesKnownBadInputsRuleSet',
+      'AWS-AWSManagedRulesKnownBadInputsRuleSet',
+      excludedRules,
     );
-    builder
-      .name('AWS-AWSManagedRulesKnownBadInputsRuleSet')
-      .priority(this.nextPriority++)
-      .awsManagedRuleGroup(
-        'AWSManagedRulesKnownBadInputsRuleSet',
-        excludedRules,
-      )
-      .visibilityConfig('AWSManagedRulesKnownBadInputsRuleSetMetric');
-
-    if (this.managedRulesMode === 'active') {
-      builder.overrideNone();
-    } else {
-      builder.overrideCount();
-    }
-
-    this.rules.push(builder);
-    return this;
-  }
-
-  /**
-   * Adds AWS Managed Rules Anonymous IP List.
-   */
-  addAnonymousIpList(
-    excludedRules?: string[],
-    ruleActionOverrides?: CfnWebACL.RuleActionOverrideProperty[],
-  ): WebAclBuilder {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `AnonymousIpList-${this.nextPriority}`,
-    );
-
-    // Default to override HostingProviderIPList to Count
-    const overrides = ruleActionOverrides ?? [
-      {
-        name: 'HostingProviderIPList',
-        actionToUse: {count: {}},
-      },
-    ];
-
-    builder
-      .name('AWS-AWSManagedRulesAnonymousIpList')
-      .priority(this.nextPriority++)
-      .awsManagedRuleGroup(
-        'AWSManagedRulesAnonymousIpList',
-        excludedRules,
-        overrides,
-      )
-      .visibilityConfig('AWSManagedRulesAnonymousIpListMetric');
-
-    if (this.managedRulesMode === 'active') {
-      builder.overrideNone();
-    } else {
-      builder.overrideCount();
-    }
-
-    this.rules.push(builder);
-    return this;
   }
 
   /**
    * Adds AWS Managed Rules Amazon IP Reputation List.
    */
   addIpReputationList(excludedRules?: string[]): WebAclBuilder {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `IpReputationList-${this.nextPriority}`,
+    return this.addAwsManagedRuleGroup(
+      'AWSManagedRulesAmazonIpReputationList',
+      'AWS-AWSManagedRulesAmazonIpReputationList',
+      excludedRules,
     );
-    builder
-      .name('AWS-AWSManagedRulesAmazonIpReputationList')
-      .priority(this.nextPriority++)
-      .awsManagedRuleGroup(
-        'AWSManagedRulesAmazonIpReputationList',
-        excludedRules,
-      )
-      .visibilityConfig('AWSManagedRulesAmazonIpReputationListMetric');
-
-    if (this.managedRulesMode === 'active') {
-      builder.overrideNone();
-    } else {
-      builder.overrideCount();
-    }
-
-    this.rules.push(builder);
-    return this;
   }
 
   /**
    * Adds AWS Managed Rules SQL Injection Rule Set.
    */
   addSqlInjectionRuleSet(excludedRules?: string[]): WebAclBuilder {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `SqlInjectionRuleSet-${this.nextPriority}`,
+    return this.addAwsManagedRuleGroup(
+      'AWSManagedRulesSQLiRuleSet',
+      'AWS-AWSManagedRulesSQLiRuleSet',
+      excludedRules,
     );
-    builder
-      .name('AWS-AWSManagedRulesSQLiRuleSet')
-      .priority(this.nextPriority++)
-      .awsManagedRuleGroup('AWSManagedRulesSQLiRuleSet', excludedRules)
-      .visibilityConfig('AWSManagedRulesSQLiRuleSetMetric');
-
-    if (this.managedRulesMode === 'active') {
-      builder.overrideNone();
-    } else {
-      builder.overrideCount();
-    }
-
-    this.rules.push(builder);
-    return this;
   }
 
   /**
    * Adds AWS Managed Rules Linux Operating System Rule Set.
    */
   addLinuxRuleSet(excludedRules?: string[]): WebAclBuilder {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `LinuxRuleSet-${this.nextPriority}`,
+    return this.addAwsManagedRuleGroup(
+      'AWSManagedRulesLinuxRuleSet',
+      'AWS-AWSManagedRulesLinuxRuleSet',
+      excludedRules,
     );
-    builder
-      .name('AWS-AWSManagedRulesLinuxRuleSet')
-      .priority(this.nextPriority++)
-      .awsManagedRuleGroup('AWSManagedRulesLinuxRuleSet', excludedRules)
-      .visibilityConfig('AWSManagedRulesLinuxRuleSetMetric');
-
-    if (this.managedRulesMode === 'active') {
-      builder.overrideNone();
-    } else {
-      builder.overrideCount();
-    }
-
-    this.rules.push(builder);
-    return this;
   }
 
   /**
    * Adds AWS Managed Rules Unix Operating System Rule Set.
    */
   addUnixRuleSet(excludedRules?: string[]): WebAclBuilder {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `UnixRuleSet-${this.nextPriority}`,
+    return this.addAwsManagedRuleGroup(
+      'AWSManagedRulesUnixRuleSet',
+      'AWS-AWSManagedRulesUnixRuleSet',
+      excludedRules,
     );
-    builder
-      .name('AWS-AWSManagedRulesUnixRuleSet')
-      .priority(this.nextPriority++)
-      .awsManagedRuleGroup('AWSManagedRulesUnixRuleSet', excludedRules)
-      .visibilityConfig('AWSManagedRulesUnixRuleSetMetric');
-
-    if (this.managedRulesMode === 'active') {
-      builder.overrideNone();
-    } else {
-      builder.overrideCount();
-    }
-
-    this.rules.push(builder);
-    return this;
   }
 
   /**
    * Adds AWS Managed Rules Windows Operating System Rule Set.
    */
   addWindowsRuleSet(excludedRules?: string[]): WebAclBuilder {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `WindowsRuleSet-${this.nextPriority}`,
+    return this.addAwsManagedRuleGroup(
+      'AWSManagedRulesWindowsRuleSet',
+      'AWS-AWSManagedRulesWindowsRuleSet',
+      excludedRules,
     );
-    builder
-      .name('AWS-AWSManagedRulesWindowsRuleSet')
-      .priority(this.nextPriority++)
-      .awsManagedRuleGroup('AWSManagedRulesWindowsRuleSet', excludedRules)
-      .visibilityConfig('AWSManagedRulesWindowsRuleSetMetric');
-
-    if (this.managedRulesMode === 'active') {
-      builder.overrideNone();
-    } else {
-      builder.overrideCount();
-    }
-
-    this.rules.push(builder);
-    return this;
   }
 
   /**
    * Adds AWS Managed Rules PHP Application Rule Set.
    */
   addPhpRuleSet(excludedRules?: string[]): WebAclBuilder {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `PhpRuleSet-${this.nextPriority}`,
+    return this.addAwsManagedRuleGroup(
+      'AWSManagedRulesPHPRuleSet',
+      'AWS-AWSManagedRulesPHPRuleSet',
+      excludedRules,
     );
-    builder
-      .name('AWS-AWSManagedRulesPHPRuleSet')
-      .priority(this.nextPriority++)
-      .awsManagedRuleGroup('AWSManagedRulesPHPRuleSet', excludedRules)
-      .visibilityConfig('AWSManagedRulesPHPRuleSetMetric');
-
-    if (this.managedRulesMode === 'active') {
-      builder.overrideNone();
-    } else {
-      builder.overrideCount();
-    }
-
-    this.rules.push(builder);
-    return this;
   }
 
   /**
    * Adds AWS Managed Rules WordPress Application Rule Set.
    */
   addWordPressRuleSet(excludedRules?: string[]): WebAclBuilder {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `WordPressRuleSet-${this.nextPriority}`,
+    return this.addAwsManagedRuleGroup(
+      'AWSManagedRulesWordPressRuleSet',
+      'AWS-AWSManagedRulesWordPressRuleSet',
+      excludedRules,
     );
-    builder
-      .name('AWS-AWSManagedRulesWordPressRuleSet')
-      .priority(this.nextPriority++)
-      .awsManagedRuleGroup('AWSManagedRulesWordPressRuleSet', excludedRules)
-      .visibilityConfig('AWSManagedRulesWordPressRuleSetMetric');
-
-    if (this.managedRulesMode === 'active') {
-      builder.overrideNone();
-    } else {
-      builder.overrideCount();
-    }
-
-    this.rules.push(builder);
-    return this;
   }
 
   /**
-   * Adds a custom AWS managed rule group.
+   * Adds AWS Managed Rules Anonymous IP List. HostingProviderIPList only counts
+   * unless ruleActionOverrides is given.
+   */
+  addAnonymousIpList(
+    excludedRules?: string[],
+    ruleActionOverrides: CfnWebACL.RuleActionOverrideProperty[] = [
+      {name: 'HostingProviderIPList', actionToUse: {count: {}}},
+    ],
+  ): WebAclBuilder {
+    return this.addAwsManagedRuleGroup(
+      'AWSManagedRulesAnonymousIpList',
+      'AWS-AWSManagedRulesAnonymousIpList',
+      excludedRules,
+      ruleActionOverrides,
+    );
+  }
+
+  /**
+   * Adds an AWS managed rule group by name.
    */
   addAwsManagedRuleGroup(
     name: string,
@@ -522,125 +404,31 @@ export class WebAclBuilder extends ExtendedConstruct {
     excludedRules?: string[],
     ruleActionOverrides?: CfnWebACL.RuleActionOverrideProperty[],
   ): WebAclBuilder {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `ManagedRule${this.nextPriority}`,
-    );
-    builder
-      .name(displayName)
-      .priority(this.nextPriority++)
+    this.rule(displayName)
       .awsManagedRuleGroup(name, excludedRules, ruleActionOverrides)
-      .visibilityConfig(`${displayName}Metric`);
-
-    if (this.managedRulesMode === 'active') {
-      builder.overrideNone();
-    } else {
-      builder.overrideCount();
-    }
-
-    this.rules.push(builder);
+      .visibilityConfig(`${name}Metric`);
     return this;
   }
 
   /**
-   * Adds a geo-blocking rule that blocks traffic from specified countries.
-   * Default countries: CN (China), RU (Russia), KP (North Korea)
+   * Adds a rule that blocks traffic from the given countries.
    */
   addGeoBlockRule(
-    countryCodes: string[] = ['CN', 'RU', 'KP'],
+    countryCodes: string[] = DEFAULT_GEO_COUNTRIES,
     ruleName: string = 'GeoBlock',
   ): WebAclBuilder {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `GeoBlockRule-${this.nextPriority}`,
-    );
-    builder
-      .name(ruleName)
-      .priority(this.nextPriority++)
+    this.rule(ruleName)
       .geoMatchRule(countryCodes)
       .blockAction()
       .visibilityConfig(`${ruleName}Metric`);
-
-    this.rules.push(builder);
     return this;
-  }
-
-  /**
-   * Adds default rate limiting rule for ALL endpoints.
-   * @private
-   */
-  private addDefaultAllEndpointsRateLimit(): void {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `RateLimitAllEndpoints-${this.nextPriority}`,
-    );
-    builder
-      .name('RateLimit-AllEndpoints')
-      .priority(this.nextPriority++)
-      .rateBasedRule(this.allEndpointsRateLimit, undefined, 300)
-      .countAction() // Always count mode for monitoring
-      .visibilityConfig('RateLimitAllEndpointsMetric');
-
-    this.rules.push(builder);
-  }
-
-  /**
-   * Adds default rate limiting rule for a SPECIFIC endpoint.
-   * @private
-   */
-  private addDefaultSpecificEndpointRateLimit(): void {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `RateLimitSpecificEndpoint-${this.nextPriority}`,
-    );
-    builder
-      .name('RateLimit-SpecificEndpoint')
-      .priority(this.nextPriority++)
-      .rateBasedRule(
-        this.specificEndpointRateLimit,
-        {
-          byteMatchStatement: {
-            searchString: this.specificEndpointPath,
-            fieldToMatch: {uriPath: {}},
-            positionalConstraint: 'STARTS_WITH',
-            textTransformations: [{priority: 0, type: 'NONE'}],
-          },
-        },
-        300,
-      )
-      .blockAction() // Block by default for endpoint protection
-      .visibilityConfig('RateLimitSpecificEndpointMetric');
-
-    this.rules.push(builder);
-  }
-
-  /**
-   * Adds default geo-blocking rule for high-risk countries.
-   * @private
-   */
-  private addDefaultGeoBlocking(): void {
-    const builder = new WebAclRuleBuilder(
-      this,
-      `GeoBlockHighRiskCountries-${this.nextPriority}`,
-    );
-    builder
-      .name('GeoBlock-HighRiskCountries')
-      .priority(this.nextPriority++)
-      .geoMatchRule(this.geoBlockCountries)
-      .countAction() // Count mode by default for testing
-      .visibilityConfig('GeoBlockHighRiskCountriesMetric');
-
-    this.rules.push(builder);
   }
 
   /**
    * Creates a new custom rule builder.
    */
   rule(name: string): WebAclRuleBuilder {
-    const builder = new WebAclRuleBuilder(this, `Rule${this.nextPriority}`);
-    builder.name(name).priority(this.nextPriority++);
-    this.rules.push(builder);
-    return builder;
+    return new WebAclRuleBuilder(this, `Rule${this.rules.length}`).name(name);
   }
 
   /**
@@ -653,120 +441,88 @@ export class WebAclBuilder extends ExtendedConstruct {
     return this;
   }
 
+  private buildRules(): CfnWebACL.RuleProperty[] {
+    const reserved = new Set<number>();
+    for (const rule of this.rules) {
+      const priority = rule.getPriority();
+      if (priority === undefined) {
+        continue;
+      }
+      if (reserved.has(priority)) {
+        throw new Error(`More than one rule has priority ${priority}`);
+      }
+      reserved.add(priority);
+    }
+
+    const names = new Set<string>();
+    let next = 0;
+    return this.rules.map((builder) => {
+      while (reserved.has(next)) {
+        next++;
+      }
+      const rule = builder.buildRule(
+        builder.getPriority() === undefined ? next++ : undefined,
+      );
+      if (names.has(rule.name)) {
+        throw new Error(`More than one rule is named "${rule.name}"`);
+      }
+      names.add(rule.name);
+      return rule;
+    });
+  }
+
   /**
    * Builds and returns the WebACL properties.
    */
   build(): CfnWebACLProps {
-    // Add default AWS managed rules if not disabled
-    if (
-      this.rules.length === 0 ||
-      this.includeCommonRuleSet ||
-      this.includeKnownBadInputs ||
-      this.includeAnonymousIpList ||
-      this.includeIpReputationList
-    ) {
-      // Only add defaults that haven't been manually added and are enabled
-      const hasCommonRuleSet = this.rules.some(
-        (r) => r.buildRule().name === 'AWS-AWSManagedRulesCommonRuleSet',
-      );
-      const hasKnownBadInputs = this.rules.some(
-        (r) =>
-          r.buildRule().name === 'AWS-AWSManagedRulesKnownBadInputsRuleSet',
-      );
-      const hasAnonymousIpList = this.rules.some(
-        (r) => r.buildRule().name === 'AWS-AWSManagedRulesAnonymousIpList',
-      );
-      const hasIpReputationList = this.rules.some(
-        (r) =>
-          r.buildRule().name === 'AWS-AWSManagedRulesAmazonIpReputationList',
-      );
-
-      if (this.includeCommonRuleSet && !hasCommonRuleSet) {
-        this.addCommonRuleSet();
-      }
-      if (this.includeKnownBadInputs && !hasKnownBadInputs) {
-        this.addKnownBadInputsRuleSet();
-      }
-      if (this.includeAnonymousIpList && !hasAnonymousIpList) {
-        this.addAnonymousIpList();
-      }
-      if (this.includeIpReputationList && !hasIpReputationList) {
-        this.addIpReputationList();
-      }
-    }
-
-    // Add default custom rules if not disabled
-    const hasAllEndpointsRateLimit = this.rules.some(
-      (r) => r.buildRule().name === 'RateLimit-AllEndpoints',
-    );
-    const hasSpecificEndpointRateLimit = this.rules.some(
-      (r) => r.buildRule().name === 'RateLimit-SpecificEndpoint',
-    );
-    const hasGeoBlocking = this.rules.some(
-      (r) => r.buildRule().name === 'GeoBlock-HighRiskCountries',
-    );
-
-    if (this.includeAllEndpointsRateLimit && !hasAllEndpointsRateLimit) {
-      this.addDefaultAllEndpointsRateLimit();
-    }
-    if (
-      this.includeSpecificEndpointRateLimit &&
-      !hasSpecificEndpointRateLimit
-    ) {
-      this.addDefaultSpecificEndpointRateLimit();
-    }
-    if (this.includeGeoBlocking && !hasGeoBlocking) {
-      this.addDefaultGeoBlocking();
-    }
-
-    // Set defaults
-    if (!this._name) {
-      this._name =
-        this._scope === 'CLOUDFRONT' ? 'CloudFrontWebACL' : 'RegionalWebACL';
-    }
-
-    if (!this._visibilityConfig) {
-      this._visibilityConfig = {
-        sampledRequestsEnabled: true,
-        cloudWatchMetricsEnabled: true,
-        metricName: `${this._name}Metric`,
-      };
-    }
-
-    const webAclProps: CfnWebACLProps = {
+    return {
       name: this._name,
       scope: this._scope,
       defaultAction: this._defaultAction,
-      visibilityConfig: this._visibilityConfig,
-      rules: this.rules.map((r) => r.buildRule()),
-      ...(this._description && {description: this._description}),
-      ...(this._customResponseBodies && {
-        customResponseBodies: this._customResponseBodies,
-      }),
-      ...(this._tokenDomains && {tokenDomains: this._tokenDomains}),
+      visibilityConfig: this._visibilityConfig ?? {
+        sampledRequestsEnabled: true,
+        cloudWatchMetricsEnabled: true,
+        metricName: `${this._name ?? Names.uniqueResourceName(this, {maxLength: 100})}Metric`,
+      },
+      rules: this.buildRules(),
+      description: this._description,
+      customResponseBodies: this._customResponseBodies,
+      tokenDomains: this._tokenDomains,
     };
-
-    return webAclProps;
   }
 
   /**
    * Creates the CfnWebACL resource and optionally logging.
    */
   toWebAcl(): CfnWebACL {
-    const props = this.build();
-    const webAcl = new CfnWebACL(this, 'WebACL', props);
+    const webAcl = new CfnWebACL(this, 'WebACL', this.build());
 
-    // Add logging if enabled
     if (this._enableLogging) {
+      const logGroupName = `aws-waf-logs-${this._scope.toLowerCase()}-${this.node.addr}`;
       const logGroup = new LogGroup(this, 'LogGroup', {
-        logGroupName: `aws-waf-logs-${this._scope.toLowerCase()}-${this.node.addr}`,
+        logGroupName,
         retention: this._logRetention ?? RetentionDays.ONE_YEAR,
+        removalPolicy: this._logRemovalPolicy,
       });
 
-      new CfnLoggingConfiguration(this, 'LoggingConfiguration', {
-        resourceArn: webAcl.attrArn,
-        logDestinationConfigs: [logGroup.logGroupArn],
-      });
+      const logging = new CfnLoggingConfiguration(
+        this,
+        'LoggingConfiguration',
+        {
+          resourceArn: webAcl.attrArn,
+          // logGroupArn ends in ':*'; AWS WAF documents the log group ARN without it.
+          logDestinationConfigs: [
+            Stack.of(this).formatArn({
+              service: 'logs',
+              resource: 'log-group',
+              resourceName: logGroupName,
+              arnFormat: ArnFormat.COLON_RESOURCE_NAME,
+            }),
+          ],
+        },
+      );
+      // The ARN is built from the name, so CloudFormation no longer infers the order.
+      logging.node.addDependency(logGroup);
     }
 
     return webAcl;

@@ -1,9 +1,10 @@
-import {CfnWebACL} from 'aws-cdk-lib/aws-wafv2';
-import {WebAclBuilder} from './web-acl-builder';
-import {ExtendedConstruct} from '../../aws-cdk';
+import type {CfnWebACL} from 'aws-cdk-lib/aws-wafv2';
+import {ExtendedConstruct} from '../../aws-cdk/index';
+import type {WebAclBuilder} from './web-acl-builder';
 
 /**
- * Builder for creating WAFv2 rules with a fluent API.
+ * Builder for creating WAFv2 rules with a fluent API. A rule is added to its
+ * WebAclBuilder when it is constructed.
  * Similar to BehaviorBuilder for CloudFront distributions.
  */
 export class WebAclRuleBuilder extends ExtendedConstruct {
@@ -18,6 +19,7 @@ export class WebAclRuleBuilder extends ExtendedConstruct {
   constructor(scope: WebAclBuilder, id: string) {
     super(scope, id);
     this.parentBuilder = scope;
+    scope.addRule(this);
   }
 
   /**
@@ -29,11 +31,19 @@ export class WebAclRuleBuilder extends ExtendedConstruct {
   }
 
   /**
-   * Sets the priority of the rule. Lower numbers are processed first.
+   * Sets the priority of the rule. Lower numbers are processed first. Rules
+   * without one get the lowest unused priorities, in the order they were added.
    */
   priority(priority: number): WebAclRuleBuilder {
     this._priority = priority;
     return this;
+  }
+
+  /**
+   * Returns the priority set with priority(), or undefined if it is automatic.
+   */
+  getPriority(): number | undefined {
+    return this._priority;
   }
 
   /**
@@ -271,71 +281,64 @@ export class WebAclRuleBuilder extends ExtendedConstruct {
 
   /**
    * Builds and returns the rule configuration.
+   *
+   * @param automaticPriority used when priority() was not called.
    */
-  buildRule(): CfnWebACL.RuleProperty {
-    if (!this._name) {
+  buildRule(automaticPriority?: number): CfnWebACL.RuleProperty {
+    const priority = this._priority ?? automaticPriority;
+    if (this._name === undefined || this._name === '') {
       throw new Error('Rule name is required');
     }
-    if (this._priority === undefined) {
-      throw new Error('Rule priority is required');
+    if (priority === undefined) {
+      throw new Error(`Rule "${this._name}" requires a priority`);
     }
-    if (!this._statement) {
-      throw new Error('Rule statement is required');
+    if (this._statement === undefined) {
+      throw new Error(`Rule "${this._name}" requires a statement`);
     }
 
-    // Set default visibility config if not provided
-    if (!this._visibilityConfig) {
-      this._visibilityConfig = {
+    return {
+      name: this._name,
+      priority,
+      statement: this._statement,
+      visibilityConfig: this._visibilityConfig ?? {
         sampledRequestsEnabled: true,
         cloudWatchMetricsEnabled: true,
         metricName: this._name,
-      };
-    }
+      },
+      ...this.resolveAction(this._statement),
+    };
+  }
 
-    // Detect if this is a rule-group statement (managed or custom)
-    const isRuleGroupStatement =
-      'managedRuleGroupStatement' in this._statement ||
-      'ruleGroupReferenceStatement' in this._statement;
+  private resolveAction(
+    statement: CfnWebACL.StatementProperty,
+  ): Pick<CfnWebACL.RuleProperty, 'action' | 'overrideAction'> {
+    const isRuleGroup =
+      statement.managedRuleGroupStatement !== undefined ||
+      statement.ruleGroupReferenceStatement !== undefined;
 
-    // Validate action/overrideAction usage
-    if (isRuleGroupStatement) {
-      if (this._action) {
+    if (isRuleGroup) {
+      if (this._action !== undefined) {
         throw new Error(
           `Rule "${this._name}" uses a rule group statement and must use overrideAction, not action. ` +
             `Use .overrideCount() or .overrideNone() instead of .countAction(), .allowAction(), or .blockAction().`,
         );
       }
-      // Default to overrideAction count for rule groups if not specified
-      if (!this._overrideAction) {
-        this._overrideAction = {count: {}};
-      }
-    } else {
-      if (this._overrideAction) {
-        throw new Error(
-          `Rule "${this._name}" does not use a rule group statement and must use action, not overrideAction. ` +
-            `Use .countAction(), .allowAction(), or .blockAction() instead of .overrideCount() or .overrideNone().`,
-        );
-      }
-      // Default to action count for non-rule-group statements if not specified
-      if (!this._action) {
-        this._action = {count: {}};
-      }
+      return {
+        overrideAction:
+          this._overrideAction ??
+          (this.parentBuilder.getRuleGroupsMode() === 'active'
+            ? {none: {}}
+            : {count: {}}),
+      };
     }
 
-    // Build the rule with appropriate action/overrideAction
-    const actionOrOverride = this._action
-      ? {action: this._action}
-      : {overrideAction: this._overrideAction!};
-
-    const rule: CfnWebACL.RuleProperty = {
-      name: this._name,
-      priority: this._priority,
-      statement: this._statement,
-      visibilityConfig: this._visibilityConfig,
-      ...actionOrOverride,
-    };
-
-    return rule;
+    if (this._overrideAction !== undefined) {
+      throw new Error(
+        `Rule "${this._name}" does not use a rule group statement and must use action, not overrideAction. ` +
+          `Use .countAction(), .allowAction(), or .blockAction() instead of .overrideCount() or .overrideNone().`,
+      );
+    }
+    return {action: this._action ?? {count: {}}};
   }
 
   /**
