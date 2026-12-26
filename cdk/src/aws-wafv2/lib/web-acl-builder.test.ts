@@ -1,4 +1,4 @@
-import {RemovalPolicy} from 'aws-cdk-lib';
+import {CfnParameter, RemovalPolicy, Token} from 'aws-cdk-lib';
 import {Match, Template} from 'aws-cdk-lib/assertions';
 import type {CfnWebACL} from 'aws-cdk-lib/aws-wafv2';
 import {expect, test} from 'vitest';
@@ -170,6 +170,24 @@ test('Default metric names are bounded, distinct and not reserved', () => {
     expect(metric.length).toBeLessThanOrEqual(128);
   }
   expect(metrics.slice(3)).toEqual(['AllMetric', 'Default_ActionMetric']);
+});
+
+test('Names with unresolved tokens get a metric name from the construct', () => {
+  const stack = HelperTest.stack();
+  const env = new CfnParameter(stack, 'Env').valueAsString;
+  const builder = new WebAclBuilder(stack, 'Acl', 'REGIONAL')
+    .name(`${'A'.repeat(110)}${env}`)
+    .addGeoBlockRule(['US'], `Geo-${env}`)
+    .addGeoBlockRule(['CA'], `Other-${env}`);
+  const metrics = [builder.build(), ...rulesOf(builder)].map(
+    (r) =>
+      (r.visibilityConfig as CfnWebACL.VisibilityConfigProperty).metricName,
+  );
+  expect(new Set(metrics).size).toBe(3);
+  for (const metric of metrics) {
+    expect(Token.isUnresolved(metric)).toBe(false);
+    expect(metric).toMatch(/^[A-Za-z0-9]{1,122}Metric$/);
+  }
 });
 
 test('Creates the WebACL and logging', () => {

@@ -304,7 +304,7 @@ export class WebAclRuleBuilder extends ExtendedConstruct {
       visibilityConfig: this._visibilityConfig ?? {
         sampledRequestsEnabled: true,
         cloudWatchMetricsEnabled: true,
-        metricName: defaultMetricName(this._name),
+        metricName: defaultMetricName(this, this._name),
       },
       ...this.resolveAction(this._statement),
     };

@@ -1,4 +1,4 @@
-import {ArnFormat, Names, type RemovalPolicy, Stack} from 'aws-cdk-lib';
+import {ArnFormat, type RemovalPolicy, Stack} from 'aws-cdk-lib';
 import {LogGroup, RetentionDays} from 'aws-cdk-lib/aws-logs';
 import {
   CfnLoggingConfiguration,
@@ -405,9 +405,10 @@ export class WebAclBuilder extends ExtendedConstruct {
     excludedRules?: string[],
     ruleActionOverrides?: CfnWebACL.RuleActionOverrideProperty[],
   ): WebAclBuilder {
-    this.rule(displayName)
+    const rule = this.rule(displayName);
+    rule
       .awsManagedRuleGroup(name, excludedRules, ruleActionOverrides)
-      .visibilityConfig(defaultMetricName(name));
+      .visibilityConfig(defaultMetricName(rule, name));
     return this;
   }
 
@@ -418,10 +419,7 @@ export class WebAclBuilder extends ExtendedConstruct {
     countryCodes: string[] = DEFAULT_GEO_COUNTRIES,
     ruleName: string = 'GeoBlock',
   ): WebAclBuilder {
-    this.rule(ruleName)
-      .geoMatchRule(countryCodes)
-      .blockAction()
-      .visibilityConfig(defaultMetricName(ruleName));
+    this.rule(ruleName).geoMatchRule(countryCodes).blockAction();
     return this;
   }
 
@@ -483,9 +481,7 @@ export class WebAclBuilder extends ExtendedConstruct {
       visibilityConfig: this._visibilityConfig ?? {
         sampledRequestsEnabled: true,
         cloudWatchMetricsEnabled: true,
-        metricName: defaultMetricName(
-          this._name ?? Names.uniqueResourceName(this, {maxLength: 100}),
-        ),
+        metricName: defaultMetricName(this, this._name),
       },
       rules: this.buildRules(),
       description: this._description,
