@@ -1,4 +1,3 @@
-import {createHash} from 'node:crypto';
 import {
   glueTableNameFor,
   isSupportedOcsfEventClass,
@@ -7,36 +6,24 @@ import {
 
 const PREFIX = 'AutoLogSL';
 
-// One shared Lambda processes every Security Lake delivery stream, so the
-// OCSF class a given stream maps into has to travel in-band. Firehose's
-// Lambda-processor invocation event carries deliveryStreamArn but not
-// arbitrary custom metadata, so the class is encoded in the stream name
-// itself and decoded back out at processing time.
+// One shared Lambda processes every Security Lake delivery stream, and
+// Firehose's invocation event carries no custom metadata, so the class is
+// encoded in the stream name. Log groups of the same class share a stream:
+// each record already identifies its log group, and a stream per log group
+// would exhaust the account quota and produce many small Parquet files.
 export function buildSecurityLakeDeliveryStreamName(
-  logGroupName: string,
   eventClass: OcsfEventClass,
 ): string {
-  const logGroupHash = createHash('sha256')
-    .update(logGroupName)
-    .digest('hex')
-    .slice(0, 16);
-  return `${PREFIX}-${glueTableNameFor(eventClass)}-${logGroupHash}`;
+  return `${PREFIX}-${glueTableNameFor(eventClass)}`;
 }
 
 export function parseEventClassFromDeliveryStreamName(
-  deliveryStreamArnOrName: string,
+  name: string,
 ): OcsfEventClass {
-  const name = deliveryStreamArnOrName.split('/').pop() ?? '';
-  const match = name.match(new RegExp(`^${PREFIX}-([a-z_]+)-[0-9a-f]{16}$`));
-  if (match === null) {
+  const candidate = name.match(/^AutoLogSL-([a-z_]+)$/)?.[1].toUpperCase();
+  if (candidate === undefined || !isSupportedOcsfEventClass(candidate)) {
     throw new Error(
       `Cannot determine OCSF event class from delivery stream name "${name}"`,
-    );
-  }
-  const candidate = match[1].toUpperCase();
-  if (!isSupportedOcsfEventClass(candidate)) {
-    throw new Error(
-      `Delivery stream name "${name}" encodes unsupported OCSF event class "${candidate}"`,
     );
   }
   return candidate;

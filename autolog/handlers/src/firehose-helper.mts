@@ -299,19 +299,9 @@ export async function createSecurityLakeDeliveryStream(
       ProcessingConfiguration: {
         Enabled: true,
         Processors: [
-          // CloudWatch Logs subscription records arrive gzip-compressed —
-          // without this, the processor Lambda gets raw gzip bytes instead
-          // of JSON and every record fails. Matches createDeliveryStream's
-          // pipeline above.
-          {
-            Type: ProcessorType.Decompression,
-            Parameters: [
-              {
-                ParameterName: 'NumberOfRetries',
-                ParameterValue: '3',
-              },
-            ],
-          },
+          // No Decompression processor: Firehose rejects PutRecord on streams
+          // that use one, and the Lambda re-ingests oversized envelopes. The
+          // Lambda decompresses instead.
           {
             Type: ProcessorType.Lambda,
             Parameters: [
@@ -322,6 +312,16 @@ export async function createSecurityLakeDeliveryStream(
               {
                 ParameterName: 'NumberOfRetries',
                 ParameterValue: '3',
+              },
+              // The smallest size allowed. Records are compressed, so the
+              // default 1 MB would often expand past the response limit.
+              {
+                ParameterName: 'BufferSizeInMBs',
+                ParameterValue: '0.2',
+              },
+              {
+                ParameterName: 'BufferIntervalInSeconds',
+                ParameterValue: '60',
               },
             ],
           },

@@ -189,20 +189,28 @@ async function handleSecurityLakeTagEvent(
       );
   }
 
-  const name = buildSecurityLakeDeliveryStreamName(
-    props.logGroupName,
-    eventClass,
-  );
+  const name = buildSecurityLakeDeliveryStreamName(eventClass);
   let details = await getDeliveryStream(name);
   if (details === null) {
-    await createSecurityLakeDeliveryStream({
-      name,
-      logGroupName: props.deliveryStreamLogGroupName,
-      roleArn: props.securityLakeDeliveryStreamRoleArn,
-      stagingBucketName: props.securityLakeStagingBucketName,
-      glueDatabaseName: props.securityLakeGlueDatabaseName,
-      eventClass,
-    });
+    // Log groups share this stream, so concurrent creation is expected.
+    try {
+      await createSecurityLakeDeliveryStream({
+        name,
+        logGroupName: props.deliveryStreamLogGroupName,
+        roleArn: props.securityLakeDeliveryStreamRoleArn,
+        stagingBucketName: props.securityLakeStagingBucketName,
+        glueDatabaseName: props.securityLakeGlueDatabaseName,
+        eventClass,
+      });
+    } catch (e) {
+      if ((e as Error).name !== 'ResourceInUseException') {
+        throw e;
+      }
+      log
+        .debug()
+        .str('name', name)
+        .msg('Delivery stream is being created by another invocation');
+    }
   }
   details = await waitForDeliveryStreamActivation(name);
   await createOrUpdateSubscriptionFilter({
@@ -268,30 +276,19 @@ export async function handler(event: unknown): Promise<void> {
         continue;
       }
 
-      // Each destination gets its own try/catch so a failure in one (e.g.
-      // the overwatch stream failing to activate) can't prevent the other
-      // from being reconciled — including tearing down a removed
-      // autolog:securitylake tag while autolog:dest is broken.
-      try {
-        await handleDestTagEvent({
+      // Reconciled concurrently and settled independently: waiting for one
+      // stream to activate can use up the whole Lambda timeout, and a failure
+      // in one destination must not stop the other from being torn down.
+      const destinations = {
+        'autolog:dest': handleDestTagEvent({
           logGroupName,
           tags,
           deliveryStreamRoleArn,
           deliveryStreamLogGroupName,
           subscriptionFilterStreamRoleArn,
           resourceArn: resource,
-        });
-      } catch (e) {
-        log
-          .error()
-          .err(e)
-          .str('arn', resource)
-          .msg('Error occurred processing autolog:dest');
-        failed.push(`${resource} (autolog:dest)`);
-      }
-
-      try {
-        await handleSecurityLakeTagEvent({
+        }),
+        'autolog:securitylake': handleSecurityLakeTagEvent({
           logGroupName,
           tags,
           securityLakeDeliveryStreamRoleArn,
@@ -300,14 +297,20 @@ export async function handler(event: unknown): Promise<void> {
           securityLakeStagingBucketName,
           securityLakeGlueDatabaseName,
           resourceArn: resource,
-        });
-      } catch (e) {
-        log
-          .error()
-          .err(e)
-          .str('arn', resource)
-          .msg('Error occurred processing autolog:securitylake');
-        failed.push(`${resource} (autolog:securitylake)`);
+        }),
+      };
+      const results = await Promise.allSettled(Object.values(destinations));
+      for (const [i, tag] of Object.keys(destinations).entries()) {
+        const result = results[i];
+        if (result.status === 'rejected') {
+          log
+            .error()
+            .err(result.reason)
+            .str('arn', resource)
+            .str('tag', tag)
+            .msg('Error occurred processing destination');
+          failed.push(`${resource} (${tag})`);
+        }
       }
     }
     // Fail the invocation after every resource has been attempted so Lambda's

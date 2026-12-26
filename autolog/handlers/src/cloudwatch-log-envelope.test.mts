@@ -1,6 +1,5 @@
 import {describe, expect, test} from 'vitest';
 import {
-  decodeFirehoseRecordPayload,
   isCloudWatchLogsEnvelope,
   unwrapLogEvents,
 } from './cloudwatch-log-envelope.mjs';
@@ -33,14 +32,6 @@ describe('isCloudWatchLogsEnvelope', () => {
 
   test('rejects a bare string without throwing', () => {
     expect(isCloudWatchLogsEnvelope('not an envelope')).toBe(false);
-  });
-});
-
-describe('decodeFirehoseRecordPayload', () => {
-  test('strips a leading BOM and trailing null bytes', () => {
-    const payload = '﻿{"a":1}\0\0';
-    const encoded = Buffer.from(payload, 'utf8').toString('base64');
-    expect(decodeFirehoseRecordPayload(encoded)).toBe('{"a":1}');
   });
 });
 

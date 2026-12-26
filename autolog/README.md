@@ -35,13 +35,15 @@ AutoLog lives in the `autolog/` directory of the truemark/public monorepo.
 | Tag                       | Description                                                                               |
 |---------------------------|---------------------------------------------------------------------------------------------|
 | autolog:dest              | The destination logs will be written to                                                   |
-| autolog:disabled          | If set to true, AutoLog will skip creating or delete existing logs subscription filter    |
+| autolog:disabled          | If set to true, AutoLog removes the `autolog:dest` subscription filter. It does not affect `autolog:securitylake` |
 | autolog:securitylake      | If set to true, ships this log group's events to Security Lake (see below)                |
 | autolog:securitylakeclass | The OCSF event class to map events into. Only read when autolog:securitylake=true         |
 
 `autolog:dest` and `autolog:securitylake` are independent — a log group can
 have either, both, or neither configured, and each is created/torn down on
-its own regardless of the other's state.
+its own regardless of the other's state. In particular `autolog:disabled=true`
+only stops `autolog:dest`; to stop Security Lake shipping, remove
+`autolog:securitylake` or set it to `false`.
 
 The following destination patterns are supported for `autolog:dest`
 
@@ -62,7 +64,6 @@ classes:
 | Class                  | OCSF class_uid | Best fit for                                              |
 |------------------------|-----------------|------------------------------------------------------------|
 | APPLICATION_LIFECYCLE  | 6002            | Generic application log lines (the default)               |
-| API_ACTIVITY           | 6003            | Structured API/request logs                                |
 
 An unrecognized `autolog:securitylakeclass` value falls back to the default
 and logs an error rather than failing the whole tag event.
@@ -74,6 +75,10 @@ the Security Lake delegated administrator account — e.g. where `autosoc`
 runs — and assuming a cross-account IAM role Security Lake creates for the
 purpose). Until that shipper exists, a lifecycle rule expires staging
 objects after 30 days so storage doesn't grow unbounded.
+
+CloudWatch Logs batches too large to transform within Lambda's 6 MB response
+limit are split and put back on the delivery stream. Records that cannot be
+transformed are written under `ext/{class}/errors/` in the staging bucket.
 
 The mapping is intentionally minimal — the required OCSF base fields plus
 each class's required objects, not an exhaustive implementation of every
@@ -87,9 +92,10 @@ optional OCSF attribute. See `handlers/src/ocsf/ocsf-mapper.mts`.
     ```bash
     aws logs tag-log-group \
       --log-group-name /aws/lambda/my-app \
-      --tags autolog:securitylake=true,autolog:securitylakeclass=API_ACTIVITY
+      --tags autolog:securitylake=true
     ```
-   Omit `autolog:securitylakeclass` to use the default (`APPLICATION_LIFECYCLE`).
+   Events use the default class (`APPLICATION_LIFECYCLE`) unless
+   `autolog:securitylakeclass` is also set.
 
 2. **Confirm the subscription filter was created** (`MainFunction` creates it
    within a few seconds of the tag event; the first call for a brand-new
@@ -101,19 +107,16 @@ optional OCSF attribute. See `handlers/src/ocsf/ocsf-mapper.mts`.
       --query 'subscriptionFilters[?filterName==`AutoLogSecurityLake`]'
     ```
 
-3. **Find the delivery stream** it was pointed at — name is
-   `AutoLogSL-{class}-{hash}`, where `{class}` is the lowercased OCSF class
-   (e.g. `api_activity`) and `{hash}` is derived from the log group name
-   (same log group + class always produces the same name, so re-tagging
-   reuses the existing stream rather than creating a new one each time):
+3. **Find the delivery stream** it was pointed at. The name is
+   `AutoLogSL-{class}`, where `{class}` is the lowercased OCSF class (e.g.
+   `application_lifecycle`). Every log group of the same class shares it:
     ```bash
     aws firehose list-delivery-streams \
       --query 'DeliveryStreamNames[?starts_with(@, `AutoLogSL-`)]'
     ```
 
 4. **Check for Parquet objects landing in the staging bucket**, under the
-   prefix for the class you used (replace `application_lifecycle` with
-   `api_activity` if that's what you tagged with):
+   prefix for the class:
     ```bash
     aws s3 ls "s3://$(aws cloudformation describe-stacks --stack-name AutoLog \
       --query "Stacks[0].Outputs[?OutputKey=='SecurityLakeStagingBucketName'].OutputValue" \
@@ -125,7 +128,7 @@ optional OCSF attribute. See `handlers/src/ocsf/ocsf-mapper.mts`.
 
 5. **Query the Parquet data directly with Athena**, using the Glue database
    AutoLog manages (`autolog_security_lake`) and the table matching your
-   class (`application_lifecycle` / `api_activity`). These tables use
+   class (`application_lifecycle`). These tables use
    [partition projection](https://docs.aws.amazon.com/athena/latest/ug/partition-projection-supported-types.html)
    rather than a crawler, so **`accountid` must always be filtered with an
    exact `=` match** (its `injected` projection type requires this — the

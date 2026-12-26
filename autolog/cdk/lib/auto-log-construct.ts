@@ -131,16 +131,17 @@ export class AutoLogConstruct extends Construct {
       stagingBucketName: securityLakeStagingBucket.bucketName,
     });
 
+    // Stable logical IDs, so operators can look the outputs up by name.
     new CfnOutput(this, 'SecurityLakeStagingBucketName', {
       value: securityLakeStagingBucket.bucketName,
       description:
         'S3 bucket Security Lake-tagged log groups are converted to OCSF/Parquet into. See autolog/README.md.',
-    });
+    }).overrideLogicalId('SecurityLakeStagingBucketName');
     new CfnOutput(this, 'SecurityLakeGlueDatabaseName', {
       value: ocsfGlueTables.databaseName,
       description:
         'Glue database for querying the Security Lake staging bucket via Athena.',
-    });
+    }).overrideLogicalId('SecurityLakeGlueDatabaseName');
 
     const securityLakeProcessor = new SecurityLakeProcessorFunction(
       this,

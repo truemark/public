@@ -1,7 +1,4 @@
-export const SUPPORTED_OCSF_EVENT_CLASSES = [
-  'APPLICATION_LIFECYCLE',
-  'API_ACTIVITY',
-] as const;
+export const SUPPORTED_OCSF_EVENT_CLASSES = ['APPLICATION_LIFECYCLE'] as const;
 
 export type OcsfEventClass = (typeof SUPPORTED_OCSF_EVENT_CLASSES)[number];
 

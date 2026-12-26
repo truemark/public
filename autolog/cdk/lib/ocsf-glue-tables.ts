@@ -65,14 +65,6 @@ const APPLICATION_LIFECYCLE_COLUMNS = [
   {name: 'app', type: 'struct<vendor_name:string,name:string>'},
 ];
 
-const API_ACTIVITY_TABLE_NAME = 'api_activity';
-const API_ACTIVITY_COLUMNS = [
-  ...OCSF_BASE_COLUMNS,
-  {name: 'actor', type: 'struct<user:struct<name:string>>'},
-  {name: 'src_endpoint', type: 'struct<ip:string>'},
-  {name: 'api', type: 'struct<operation:string>'},
-];
-
 export interface OcsfGlueTablesProps {
   readonly stagingBucketName: string;
 }
@@ -80,7 +72,6 @@ export interface OcsfGlueTablesProps {
 export class OcsfGlueTables extends Construct {
   readonly databaseName: string;
   readonly applicationLifecycleTableName = APPLICATION_LIFECYCLE_TABLE_NAME;
-  readonly apiActivityTableName = API_ACTIVITY_TABLE_NAME;
 
   constructor(scope: Construct, id: string, props: OcsfGlueTablesProps) {
     super(scope, id);
@@ -97,13 +88,6 @@ export class OcsfGlueTables extends Construct {
       accountId,
       APPLICATION_LIFECYCLE_TABLE_NAME,
       APPLICATION_LIFECYCLE_COLUMNS,
-      props.stagingBucketName,
-    );
-    this.addOcsfTable(
-      database,
-      accountId,
-      API_ACTIVITY_TABLE_NAME,
-      API_ACTIVITY_COLUMNS,
       props.stagingBucketName,
     );
   }

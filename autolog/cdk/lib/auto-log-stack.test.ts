@@ -27,17 +27,14 @@ describe('AutoLogStack Security Lake resources', () => {
     template = synth();
   });
 
-  test('creates the OCSF Glue database and both class tables', () => {
+  test('creates the OCSF Glue database and the class table', () => {
     template.resourceCountIs('AWS::Glue::Database', 1);
     template.hasResourceProperties('AWS::Glue::Database', {
       DatabaseInput: Match.objectLike({Name: 'autolog_security_lake'}),
     });
-    template.resourceCountIs('AWS::Glue::Table', 2);
+    template.resourceCountIs('AWS::Glue::Table', 1);
     template.hasResourceProperties('AWS::Glue::Table', {
       TableInput: Match.objectLike({Name: 'application_lifecycle'}),
-    });
-    template.hasResourceProperties('AWS::Glue::Table', {
-      TableInput: Match.objectLike({Name: 'api_activity'}),
     });
   });
 
@@ -46,19 +43,8 @@ describe('AutoLogStack Security Lake resources', () => {
   });
 
   test('outputs the staging bucket and Glue database names', () => {
-    const outputs = template.toJSON().Outputs ?? {};
-    const keys = Object.keys(outputs);
-    const bucketKey = keys.find((key) =>
-      key.includes('SecurityLakeStagingBucketName'),
-    );
-    const databaseKey = keys.find((key) =>
-      key.includes('SecurityLakeGlueDatabaseName'),
-    );
-    if (bucketKey === undefined || databaseKey === undefined) {
-      throw new Error(
-        `Expected outputs for the staging bucket and Glue database, got: ${keys.join(', ')}`,
-      );
-    }
+    template.hasOutput('SecurityLakeStagingBucketName', {});
+    template.hasOutput('SecurityLakeGlueDatabaseName', {});
   });
 
   test('creates the Security Lake processor Lambda', () => {
@@ -71,6 +57,26 @@ describe('AutoLogStack Security Lake resources', () => {
     template.hasResourceProperties('AWS::Lambda::Permission', {
       Principal: 'firehose.amazonaws.com',
       SourceArn: Match.stringLikeRegexp('deliverystream/AutoLogSL-'),
+    });
+  });
+
+  test('lets the Security Lake processor re-ingest into its own streams', () => {
+    template.hasResourceProperties('AWS::IAM::Policy', {
+      PolicyDocument: Match.objectLike({
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: 'firehose:PutRecord',
+            Resource: {
+              'Fn::Join': [
+                '',
+                Match.arrayWith([
+                  Match.stringLikeRegexp('deliverystream/AutoLogSL-\\*'),
+                ]),
+              ],
+            },
+          }),
+        ]),
+      }),
     });
   });
 

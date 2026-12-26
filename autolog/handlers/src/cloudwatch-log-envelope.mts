@@ -34,14 +34,6 @@ export function isCloudWatchLogsEnvelope(
   );
 }
 
-export function decodeFirehoseRecordPayload(base64Data: string): string {
-  return Buffer.from(base64Data, 'base64')
-    .toString('utf8')
-    .replace(/^\uFEFF/, '')
-    .replace(/\0+$/, '')
-    .trim();
-}
-
 export function unwrapLogEvents(
   envelope: CloudWatchLogsEnvelope,
   region: string,

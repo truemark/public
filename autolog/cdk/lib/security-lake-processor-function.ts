@@ -1,4 +1,5 @@
-import {Duration} from 'aws-cdk-lib';
+import {Duration, Stack} from 'aws-cdk-lib';
+import {Effect, PolicyStatement} from 'aws-cdk-lib/aws-iam';
 import {Architecture} from 'aws-cdk-lib/aws-lambda';
 import type {Construct} from 'constructs';
 import * as path from 'path';
@@ -23,5 +24,19 @@ export class SecurityLakeProcessorFunction extends ExtendedNodejsFunction {
       },
       memorySize: 768,
     });
+    // Oversized envelopes are split and put back on their own stream.
+    this.addToRolePolicy(
+      new PolicyStatement({
+        effect: Effect.ALLOW,
+        actions: ['firehose:PutRecord'],
+        resources: [
+          Stack.of(this).formatArn({
+            service: 'firehose',
+            resource: 'deliverystream',
+            resourceName: 'AutoLogSL-*',
+          }),
+        ],
+      }),
+    );
   }
 }

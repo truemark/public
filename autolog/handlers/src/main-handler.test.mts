@@ -95,7 +95,7 @@ describe('main-handler tag event branching', () => {
     cloudwatchHelper.getLogGroupTags.mockResolvedValue({
       dest: 'my-bucket/my-index',
       securitylake: 'true',
-      securitylakeclass: 'API_ACTIVITY',
+      securitylakeclass: 'application_lifecycle',
     });
 
     await handler(tagEvent());
@@ -104,7 +104,7 @@ describe('main-handler tag event branching', () => {
     expect(
       firehoseHelper.createSecurityLakeDeliveryStream,
     ).toHaveBeenCalledWith(
-      expect.objectContaining({eventClass: 'API_ACTIVITY'}),
+      expect.objectContaining({eventClass: 'APPLICATION_LIFECYCLE'}),
     );
     const filterNames =
       cloudwatchHelper.createOrUpdateSubscriptionFilter.mock.calls.map(
@@ -196,5 +196,41 @@ describe('main-handler tag event branching', () => {
     // The dest filter is never reached (activation threw first), but the
     // Security Lake filter still gets created.
     expect(filterNames).toEqual(['AutoLogSecurityLake']);
+  });
+
+  test('a slow dest stream does not hold up Security Lake teardown', async () => {
+    cloudwatchHelper.getLogGroupTags.mockResolvedValue({
+      dest: 'my-bucket/my-index',
+    });
+    cloudwatchHelper.getSubscriptionFilter.mockResolvedValue({
+      name: 'AutoLogSecurityLake',
+      destination: 'arn:aws:firehose:...',
+    });
+    firehoseHelper.waitForDeliveryStreamActivation.mockReturnValue(
+      new Promise(() => {}),
+    );
+
+    void handler(tagEvent());
+
+    await vi.waitFor(() =>
+      expect(cloudwatchHelper.deleteSubscriptionFilter).toHaveBeenCalledWith(
+        expect.objectContaining({filterName: 'AutoLogSecurityLake'}),
+      ),
+    );
+  });
+
+  test('tolerates another invocation creating the shared Security Lake stream', async () => {
+    cloudwatchHelper.getLogGroupTags.mockResolvedValue({securitylake: 'true'});
+    firehoseHelper.createSecurityLakeDeliveryStream.mockRejectedValueOnce(
+      Object.assign(new Error('in use'), {name: 'ResourceInUseException'}),
+    );
+
+    await handler(tagEvent());
+
+    expect(
+      cloudwatchHelper.createOrUpdateSubscriptionFilter,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({filterName: 'AutoLogSecurityLake'}),
+    );
   });
 });

@@ -53,19 +53,3 @@ describe('mapToOcsf APPLICATION_LIFECYCLE', () => {
     });
   });
 });
-
-describe('mapToOcsf API_ACTIVITY', () => {
-  const event = mapToOcsf('API_ACTIVITY', logEvent, ctx);
-
-  test('sets the required OCSF base fields for class 6003', () => {
-    expect(event.class_uid).toBe(6003);
-    expect(event.category_uid).toBe(6);
-    expect(event.type_uid).toBe(6003 * 100 + 99);
-  });
-
-  test('populates actor/src_endpoint/api with empty-but-schema-valid shapes', () => {
-    expect(event.actor).toEqual({});
-    expect(event.src_endpoint).toEqual({});
-    expect(event.api).toEqual({operation: 'unknown'});
-  });
-});
