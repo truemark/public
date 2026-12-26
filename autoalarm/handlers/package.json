@@ -1,6 +1,6 @@
 {
   "name": "autoalarm-handlers",
-  "version": "1.14.8",
+  "version": "1.14.9",
   "private": true,
   "description": "Lambda handlers for AutoAlarm.",
   "homepage": "https://github.com/truemark/public/tree/main/autoalarm",
