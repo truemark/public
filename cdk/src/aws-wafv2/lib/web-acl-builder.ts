@@ -7,6 +7,7 @@ import {
 } from 'aws-cdk-lib/aws-wafv2';
 import type {Construct} from 'constructs';
 import {ExtendedConstruct} from '../../aws-cdk/index';
+import {defaultMetricName} from './default-metric-name';
 import {WebAclRuleBuilder} from './web-acl-rule-builder';
 
 export type WebAclScope = 'CLOUDFRONT' | 'REGIONAL';
@@ -406,7 +407,7 @@ export class WebAclBuilder extends ExtendedConstruct {
   ): WebAclBuilder {
     this.rule(displayName)
       .awsManagedRuleGroup(name, excludedRules, ruleActionOverrides)
-      .visibilityConfig(`${name}Metric`);
+      .visibilityConfig(defaultMetricName(name));
     return this;
   }
 
@@ -420,7 +421,7 @@ export class WebAclBuilder extends ExtendedConstruct {
     this.rule(ruleName)
       .geoMatchRule(countryCodes)
       .blockAction()
-      .visibilityConfig(`${ruleName}Metric`);
+      .visibilityConfig(defaultMetricName(ruleName));
     return this;
   }
 
@@ -482,7 +483,9 @@ export class WebAclBuilder extends ExtendedConstruct {
       visibilityConfig: this._visibilityConfig ?? {
         sampledRequestsEnabled: true,
         cloudWatchMetricsEnabled: true,
-        metricName: `${this._name ?? Names.uniqueResourceName(this, {maxLength: 100})}Metric`,
+        metricName: defaultMetricName(
+          this._name ?? Names.uniqueResourceName(this, {maxLength: 100}),
+        ),
       },
       rules: this.buildRules(),
       description: this._description,

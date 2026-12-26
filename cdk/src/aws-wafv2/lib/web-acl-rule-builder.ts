@@ -1,5 +1,6 @@
 import type {CfnWebACL} from 'aws-cdk-lib/aws-wafv2';
 import {ExtendedConstruct} from '../../aws-cdk/index';
+import {defaultMetricName} from './default-metric-name';
 import type {WebAclBuilder} from './web-acl-builder';
 
 /**
@@ -303,7 +304,7 @@ export class WebAclRuleBuilder extends ExtendedConstruct {
       visibilityConfig: this._visibilityConfig ?? {
         sampledRequestsEnabled: true,
         cloudWatchMetricsEnabled: true,
-        metricName: this._name,
+        metricName: defaultMetricName(this._name),
       },
       ...this.resolveAction(this._statement),
     };

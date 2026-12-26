@@ -154,6 +154,24 @@ test('Actions must match the statement type', () => {
   expect(rulesOf(undefinedKey)[0].action).toEqual({block: {}});
 });
 
+test('Default metric names are bounded, distinct and not reserved', () => {
+  const builder = newBuilder()
+    .name('N'.repeat(128))
+    .addGeoBlockRule(['US'], `${'A'.repeat(127)}1`)
+    .addGeoBlockRule(['CA'], `${'A'.repeat(127)}2`);
+  builder.rule('All').geoMatchRule(['US']);
+  builder.rule('Default_Action').geoMatchRule(['US']);
+  const metrics = [builder.build(), ...rulesOf(builder)].map(
+    (r) =>
+      (r.visibilityConfig as CfnWebACL.VisibilityConfigProperty).metricName,
+  );
+  expect(new Set(metrics).size).toBe(5);
+  for (const metric of metrics) {
+    expect(metric.length).toBeLessThanOrEqual(128);
+  }
+  expect(metrics.slice(3)).toEqual(['AllMetric', 'Default_ActionMetric']);
+});
+
 test('Creates the WebACL and logging', () => {
   const stack = HelperTest.stack();
   new WebAclBuilder(stack, 'Acl', 'REGIONAL')
