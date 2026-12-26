@@ -67,8 +67,8 @@ export class UploadBucket extends CloudFrontBucketV2 {
       cors,
     });
 
-    // A presigned POST that is never submitted can still start a multipart
-    // upload that lingers and accrues storage cost; reap those parts.
+    // Browser POSTs are never multipart, but a server or SDK writing here may be,
+    // and the parts of an unfinished upload are billed until they are removed.
     this.bucket.addLifecycleRule({
       abortIncompleteMultipartUploadAfter: Duration.days(1),
     });
