@@ -13,9 +13,6 @@ export interface MainFunctionProps {
   readonly subscriptionFilterRole: Role;
   readonly logLevel: LogLevel;
   readonly firehoseProcessorArn: string;
-  readonly securityLakeProcessorArn: string;
-  readonly securityLakeStagingBucketName: string;
-  readonly securityLakeGlueDatabaseName: string;
 }
 
 export class MainFunction extends ExtendedNodejsFunction {
@@ -44,10 +41,6 @@ export class MainFunction extends ExtendedNodejsFunction {
         AUTOMATION_URL: globals.URL,
         LOG_LEVEL: props.logLevel,
         FIREHOSE_PROCESSOR_ARN: props.firehoseProcessorArn,
-        SECURITYLAKE_PROCESSOR_ARN: props.securityLakeProcessorArn,
-        SECURITYLAKE_DELIVERY_STREAM_ROLE_ARN: props.deliveryStreamRole.roleArn,
-        SECURITYLAKE_STAGING_BUCKET_NAME: props.securityLakeStagingBucketName,
-        SECURITYLAKE_GLUE_DATABASE_NAME: props.securityLakeGlueDatabaseName,
       },
     });
     this.addToRolePolicy(

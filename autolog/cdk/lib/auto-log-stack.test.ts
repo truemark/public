@@ -47,6 +47,28 @@ describe('AutoLogStack Security Lake resources', () => {
     template.hasOutput('SecurityLakeGlueDatabaseName', {});
   });
 
+  test('owns the shared delivery stream and wires it to stack resources', () => {
+    const [bucketId] = Object.keys(template.findResources('AWS::S3::Bucket'));
+    template.resourceCountIs('AWS::KinesisFirehose::DeliveryStream', 1);
+    template.hasResourceProperties('AWS::KinesisFirehose::DeliveryStream', {
+      DeliveryStreamName: 'AutoLogSL-application_lifecycle',
+      ExtendedS3DestinationConfiguration: Match.objectLike({
+        BucketARN: {'Fn::GetAtt': [bucketId, 'Arn']},
+        CompressionFormat: Match.absent(),
+        ProcessingConfiguration: {
+          Enabled: true,
+          // A Decompression processor would make Firehose reject re-ingestion.
+          Processors: [Match.objectLike({Type: 'Lambda'})],
+        },
+        DataFormatConversionConfiguration: Match.objectLike({
+          SchemaConfiguration: Match.objectLike({
+            TableName: 'application_lifecycle',
+          }),
+        }),
+      }),
+    });
+  });
+
   test('creates the Security Lake processor Lambda', () => {
     template.hasResourceProperties('AWS::Lambda::Function', {
       Handler: 'index.handler',

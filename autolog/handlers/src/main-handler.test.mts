@@ -14,7 +14,6 @@ const firehoseHelper = vi.hoisted(() => ({
   deliversTo: vi.fn(),
   waitForDeliveryStreamActivation: vi.fn(),
   createDeliveryStream: vi.fn(),
-  createSecurityLakeDeliveryStream: vi.fn(),
 }));
 
 vi.mock('./cloudwatch-helper.mjs', () => cloudwatchHelper);
@@ -35,10 +34,6 @@ beforeEach(() => {
   process.env.SUBSCRIPTION_FILTER_ROLE_ARN =
     'arn:aws:iam::123456789012:role/sfr';
   process.env.DELIVERY_STREAM_LOG_GROUP_NAME = '/autolog/delivery-stream';
-  process.env.SECURITYLAKE_DELIVERY_STREAM_ROLE_ARN =
-    'arn:aws:iam::123456789012:role/dsr';
-  process.env.SECURITYLAKE_STAGING_BUCKET_NAME = 'staging-bucket';
-  process.env.SECURITYLAKE_GLUE_DATABASE_NAME = 'autolog_security_lake';
 
   firehoseHelper.getDeliveryStream.mockResolvedValue(null);
   firehoseHelper.resolveDeliveryStreamName.mockResolvedValue(
@@ -61,9 +56,6 @@ describe('main-handler tag event branching', () => {
     await handler(tagEvent());
 
     expect(firehoseHelper.createDeliveryStream).toHaveBeenCalledTimes(1);
-    expect(
-      firehoseHelper.createSecurityLakeDeliveryStream,
-    ).not.toHaveBeenCalled();
     const filterNames =
       cloudwatchHelper.createOrUpdateSubscriptionFilter.mock.calls.map(
         (call) => call[0].filterName,
@@ -79,10 +71,8 @@ describe('main-handler tag event branching', () => {
     await handler(tagEvent());
 
     expect(firehoseHelper.createDeliveryStream).not.toHaveBeenCalled();
-    expect(
-      firehoseHelper.createSecurityLakeDeliveryStream,
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({eventClass: 'APPLICATION_LIFECYCLE'}),
+    expect(firehoseHelper.waitForDeliveryStreamActivation).toHaveBeenCalledWith(
+      'AutoLogSL-application_lifecycle',
     );
     const filterNames =
       cloudwatchHelper.createOrUpdateSubscriptionFilter.mock.calls.map(
@@ -101,10 +91,8 @@ describe('main-handler tag event branching', () => {
     await handler(tagEvent());
 
     expect(firehoseHelper.createDeliveryStream).toHaveBeenCalledTimes(1);
-    expect(
-      firehoseHelper.createSecurityLakeDeliveryStream,
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({eventClass: 'APPLICATION_LIFECYCLE'}),
+    expect(firehoseHelper.waitForDeliveryStreamActivation).toHaveBeenCalledWith(
+      'AutoLogSL-application_lifecycle',
     );
     const filterNames =
       cloudwatchHelper.createOrUpdateSubscriptionFilter.mock.calls.map(
@@ -121,10 +109,8 @@ describe('main-handler tag event branching', () => {
 
     await handler(tagEvent());
 
-    expect(
-      firehoseHelper.createSecurityLakeDeliveryStream,
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({eventClass: 'APPLICATION_LIFECYCLE'}),
+    expect(firehoseHelper.waitForDeliveryStreamActivation).toHaveBeenCalledWith(
+      'AutoLogSL-application_lifecycle',
     );
   });
 
@@ -160,9 +146,6 @@ describe('main-handler tag event branching', () => {
       expect.objectContaining({filterName: 'AutoLogSecurityLake'}),
     );
     expect(firehoseHelper.createDeliveryStream).not.toHaveBeenCalled();
-    expect(
-      firehoseHelper.createSecurityLakeDeliveryStream,
-    ).not.toHaveBeenCalled();
   });
 
   test('a dest failure does not prevent Security Lake reconciliation (independent error handling)', async () => {
@@ -188,7 +171,6 @@ describe('main-handler tag event branching', () => {
     // The invocation still fails so Lambda retries the failed destination.
     await expect(handler(tagEvent())).rejects.toThrow('(autolog:dest)');
 
-    expect(firehoseHelper.createSecurityLakeDeliveryStream).toHaveBeenCalled();
     const filterNames =
       cloudwatchHelper.createOrUpdateSubscriptionFilter.mock.calls.map(
         (call) => call[0].filterName,
@@ -216,21 +198,6 @@ describe('main-handler tag event branching', () => {
       expect(cloudwatchHelper.deleteSubscriptionFilter).toHaveBeenCalledWith(
         expect.objectContaining({filterName: 'AutoLogSecurityLake'}),
       ),
-    );
-  });
-
-  test('tolerates another invocation creating the shared Security Lake stream', async () => {
-    cloudwatchHelper.getLogGroupTags.mockResolvedValue({securitylake: 'true'});
-    firehoseHelper.createSecurityLakeDeliveryStream.mockRejectedValueOnce(
-      Object.assign(new Error('in use'), {name: 'ResourceInUseException'}),
-    );
-
-    await handler(tagEvent());
-
-    expect(
-      cloudwatchHelper.createOrUpdateSubscriptionFilter,
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({filterName: 'AutoLogSecurityLake'}),
     );
   });
 });

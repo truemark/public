@@ -10,7 +10,6 @@ import {
 } from './cloudwatch-helper.mjs';
 import {
   createDeliveryStream,
-  createSecurityLakeDeliveryStream,
   deliversTo,
   getDeliveryStream,
   resolveDeliveryStreamName,
@@ -150,11 +149,7 @@ async function handleDestTagEvent(props: HandleDestTagEventProps) {
 interface HandleSecurityLakeTagEventProps {
   logGroupName: string;
   tags: LogGroupTags;
-  securityLakeDeliveryStreamRoleArn: string;
-  deliveryStreamLogGroupName: string;
   subscriptionFilterStreamRoleArn: string;
-  securityLakeStagingBucketName: string;
-  securityLakeGlueDatabaseName: string;
   resourceArn: string;
 }
 
@@ -190,29 +185,7 @@ async function handleSecurityLakeTagEvent(
   }
 
   const name = buildSecurityLakeDeliveryStreamName(eventClass);
-  let details = await getDeliveryStream(name);
-  if (details === null) {
-    // Log groups share this stream, so concurrent creation is expected.
-    try {
-      await createSecurityLakeDeliveryStream({
-        name,
-        logGroupName: props.deliveryStreamLogGroupName,
-        roleArn: props.securityLakeDeliveryStreamRoleArn,
-        stagingBucketName: props.securityLakeStagingBucketName,
-        glueDatabaseName: props.securityLakeGlueDatabaseName,
-        eventClass,
-      });
-    } catch (e) {
-      if ((e as Error).name !== 'ResourceInUseException') {
-        throw e;
-      }
-      log
-        .debug()
-        .str('name', name)
-        .msg('Delivery stream is being created by another invocation');
-    }
-  }
-  details = await waitForDeliveryStreamActivation(name);
+  const details = await waitForDeliveryStreamActivation(name);
   await createOrUpdateSubscriptionFilter({
     logGroupName: props.logGroupName,
     filterName: SECURITY_LAKE_FILTER_NAME,
@@ -240,21 +213,6 @@ export async function handler(event: unknown): Promise<void> {
   const deliveryStreamLogGroupName = process.env.DELIVERY_STREAM_LOG_GROUP_NAME;
   if (deliveryStreamLogGroupName === undefined) {
     throw new Error('DELIVERY_STREAM_LOG_GROUP_NAME is required');
-  }
-  const securityLakeDeliveryStreamRoleArn =
-    process.env.SECURITYLAKE_DELIVERY_STREAM_ROLE_ARN;
-  if (securityLakeDeliveryStreamRoleArn === undefined) {
-    throw new Error('SECURITYLAKE_DELIVERY_STREAM_ROLE_ARN is required');
-  }
-  const securityLakeStagingBucketName =
-    process.env.SECURITYLAKE_STAGING_BUCKET_NAME;
-  if (securityLakeStagingBucketName === undefined) {
-    throw new Error('SECURITYLAKE_STAGING_BUCKET_NAME is required');
-  }
-  const securityLakeGlueDatabaseName =
-    process.env.SECURITYLAKE_GLUE_DATABASE_NAME;
-  if (securityLakeGlueDatabaseName === undefined) {
-    throw new Error('SECURITYLAKE_GLUE_DATABASE_NAME is required');
   }
 
   if (isTagEvent(event)) {
@@ -291,11 +249,7 @@ export async function handler(event: unknown): Promise<void> {
         'autolog:securitylake': handleSecurityLakeTagEvent({
           logGroupName,
           tags,
-          securityLakeDeliveryStreamRoleArn,
-          deliveryStreamLogGroupName,
           subscriptionFilterStreamRoleArn,
-          securityLakeStagingBucketName,
-          securityLakeGlueDatabaseName,
           resourceArn: resource,
         }),
       };

@@ -14,6 +14,7 @@ import {StandardQueue} from 'truemark-cdk-lib/aws-sqs';
 import {FirehoseProcessorFunction} from './firehose-processor-function';
 import {MainFunction} from './main-function';
 import {OcsfGlueTables} from './ocsf-glue-tables';
+import {SecurityLakeDeliveryStream} from './security-lake-delivery-stream';
 import {SecurityLakeProcessorFunction} from './security-lake-processor-function';
 
 export class AutoLogConstruct extends Construct {
@@ -154,15 +155,21 @@ export class AutoLogConstruct extends Construct {
       sourceArn: `arn:aws:firehose:${Stack.of(this).region}:${Stack.of(this).account}:deliverystream/AutoLogSL-*`,
     });
 
+    new SecurityLakeDeliveryStream(this, 'ApplicationLifecycleStream', {
+      role: deliveryStreamRole,
+      processor: securityLakeProcessor,
+      stagingBucket: securityLakeStagingBucket,
+      glueTables: ocsfGlueTables,
+      tableName: ocsfGlueTables.applicationLifecycleTableName,
+      logGroup: deliveryStreamLogGroup,
+    });
+
     const mainFunction = new MainFunction(this, 'MainFunction', {
       deliveryStreamRole,
       deliveryStreamLogGroupName: deliveryStreamLogGroup.logGroupName,
       subscriptionFilterRole,
       logLevel: 'warn',
       firehoseProcessorArn: firehoseProcessor.functionArn,
-      securityLakeProcessorArn: securityLakeProcessor.functionArn,
-      securityLakeStagingBucketName: securityLakeStagingBucket.bucketName,
-      securityLakeGlueDatabaseName: ocsfGlueTables.databaseName,
     });
     const deadLetterQueue = new StandardQueue(this, 'DeadLetterQueue'); // TODO Add alerting around this
     const mainTarget = new LambdaFunction(mainFunction, {

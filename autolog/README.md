@@ -98,9 +98,7 @@ optional OCSF attribute. See `handlers/src/ocsf/ocsf-mapper.mts`.
    `autolog:securitylakeclass` is also set.
 
 2. **Confirm the subscription filter was created** (`MainFunction` creates it
-   within a few seconds of the tag event; the first call for a brand-new
-   class also waits for a fresh Firehose delivery stream to go `ACTIVE`,
-   which can take a minute or two):
+   within a few seconds of the tag event):
     ```bash
     aws logs describe-subscription-filters \
       --log-group-name /aws/lambda/my-app \
@@ -109,7 +107,8 @@ optional OCSF attribute. See `handlers/src/ocsf/ocsf-mapper.mts`.
 
 3. **Find the delivery stream** it was pointed at. The name is
    `AutoLogSL-{class}`, where `{class}` is the lowercased OCSF class (e.g.
-   `application_lifecycle`). Every log group of the same class shares it:
+   `application_lifecycle`). The AutoLog
+   stack creates it, and every log group of the same class shares it:
     ```bash
     aws firehose list-delivery-streams \
       --query 'DeliveryStreamNames[?starts_with(@, `AutoLogSL-`)]'
