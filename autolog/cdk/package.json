@@ -1,0 +1,43 @@
+{
+  "name": "autolog-cdk",
+  "version": "0.2.10",
+  "private": true,
+  "description": "AWS CDK app that deploys AutoLog, tag-driven CloudWatch log shipping automation.",
+  "homepage": "https://github.com/truemark/public/tree/main/autolog",
+  "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:truemark/public.git"
+  },
+  "bin": {
+    "autolog": "bin/auto-log.js"
+  },
+  "scripts": {
+    "prebuild": "biome check",
+    "build": "tsc",
+    "watch": "tsc -w",
+    "test": "vitest run",
+    "clean": "rm -rf cdk.out && find ./bin ./lib -type f \\( -name \"*.js\" -o -name \"*.d.*\" -o -name \"*.map\" \\) -exec rm -f {} \\;",
+    "cdk": "cdk",
+    "fix": "biome check --write .",
+    "fmt": "biome format --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "@types/node": "catalog:",
+    "autolog-handlers": "workspace:",
+    "aws-cdk": "catalog:",
+    "esbuild": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "catalog:",
+    "constructs": "catalog:",
+    "truemark-cdk-lib": "workspace:"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

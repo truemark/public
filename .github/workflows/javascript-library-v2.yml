@@ -17,17 +17,12 @@ on:
       node-versions:
         description: 'Node versions to use'
         required: false
-        default: '[20,22,24]'
+        default: '[22,24,26]'
         type: string
-      publish:
-        description: 'Whether to publish packages'
-        required: false
-        default: true
-        type: boolean
       publish-node-version:
         description: 'Node version to use for publish'
         required: false
-        default: '24'
+        default: '26'
         type: string
       pnpm-version:
         description: 'PNPM version to use'
@@ -54,10 +49,12 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  pull-requests: write
 jobs:
   javascript-library:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         node-version: ${{ fromJson(inputs.node-versions) }}
     steps:
@@ -66,21 +63,32 @@ jobs:
       #------------------------------------------------------------------------
       - name: "Generate token"
         id: app-token
+        if: github.actor != 'dependabot[bot]'
         uses: getsentry/action-github-app-token@v3
         with:
           app_id: ${{ secrets.app-id }}
           private_key: ${{ secrets.private-key }}
       - name: "Checkout"
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
-          token: ${{ steps.app-token.outputs.token }}
+          # On pull requests, fetch full history so pnpm's change-detection
+          # filter has a merge-base against the base branch to diff against.
+          # Pushes and manual runs build the whole workspace and only need a
+          # shallow clone. (0 is falsy in Actions expressions, so the non-PR
+          # branch carries the truthy 1 and the PR branch falls through to
+          # 0 = full history.)
+          fetch-depth: ${{ github.event_name != 'pull_request' && 1 || 0 }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
+      - name: "Fetch base branch for change detection"
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
       - name: "Setup pnpm"
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6.1.1
         with:
           version: ${{ inputs.pnpm-version }}
           run_install: false
       - name: "Use Node.js ${{ matrix.node-version }}"
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'pnpm'
@@ -88,7 +96,7 @@ jobs:
       - name: "Get pnpm store directory"
         run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
       - name: "Setup pnpm cache"
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ${{ env.STORE_PATH }}
           key: "${{ runner.os }}-${{ matrix.node-version }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}"
@@ -106,29 +114,169 @@ jobs:
       #------------------------------------------------------------------------
       - name: "Install dependencies"
         run: pnpm ${{ env.PNPM_RECURSIVE }} i --frozen-lockfile --prefer-offline
+      #------------------------------------------------------------------------
+      # "changeset version --snapshot" is a no-op when no changesets are
+      # pending: it logs "No unreleased changesets found, exiting" and leaves
+      # every package at its last released version. Publishing that untouched
+      # version re-publishes an existing release under the snapshot tag, which
+      # npm rejects with E409 -- and where the version was not yet released it
+      # would instead tag a real release as a snapshot. PRs carrying no
+      # changeset are routine (dependabot lockfile bumps, workflow-only and
+      # docs changes), so detect that case up front and skip both the
+      # versioning and the publish below.
+      #------------------------------------------------------------------------
+      - name: "Check for pending changesets"
+        id: changesets
+        run: |
+          if [ -d .changeset ]; then
+            count=$(find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' | wc -l | tr -d ' ')
+          else
+            count=0
+          fi
+          echo "Pending changesets: $count"
+          if [ "$count" -gt 0 ]; then
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pending=false" >> "$GITHUB_OUTPUT"
+          fi
+      #------------------------------------------------------------------------
+      # The label becomes part of the version ("0.0.0-<label>-<timestamp>"), so
+      # it is what says where a snapshot came from once it sits in someone's
+      # package.json. Pull request runs label it with the PR number; a branch
+      # push carries no PR number, so it falls back to the branch name,
+      # sanitized because a branch name is not a valid semver prerelease
+      # identifier on its own (a "{user}/{name}" branch carries a slash).
+      # Manual runs reach neither: workflow_dispatch is outside the condition
+      # below. Both values reach the shell through env, since a branch name is
+      # attacker-controlled on a fork.
+      #------------------------------------------------------------------------
       - name: "Snapshot version packages"
-        if: matrix.node-version == inputs.publish-node-version && github.ref == 'refs/heads/develop' && github.event_name != 'pull_request' && inputs.publish
-        run: npx @changesets/cli version --snapshot snapshot
+        if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && steps.changesets.outputs.pending == 'true'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            LABEL="pr-$PR_NUMBER"
+          else
+            LABEL="${BRANCH//[^a-zA-Z0-9]/-}"
+          fi
+          echo "Snapshot label: $LABEL"
+          pnpm exec changeset version --snapshot "$LABEL"
       - name: "Release version packages"
-        if: matrix.node-version == inputs.publish-node-version && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.publish
-        run: npx @changesets/cli version
-      - name: "Build"
+        if: matrix.node-version == inputs.publish-node-version && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: pnpm exec changeset version
+      #------------------------------------------------------------------------
+      # On pull requests, scope build and test to the packages affected by the
+      # diff against the base branch, so the "cdk" and "autobackup" projects
+      # only build when files changed in them (or in something they depend on).
+      # The build set ("...[ref]...") is the changed packages plus their
+      # dependents (leading "...") and their dependencies (trailing "..."); the
+      # test set ("...[ref]") is the changed packages plus their dependents
+      # only. Pushes to main and manual runs build/test the whole workspace so
+      # releases always cover every package.
+      #
+      # --if-present keeps the step green when the affected set is empty (e.g. a
+      # PR that only touches workflow or root config files) instead of failing
+      # with ERR_PNPM_RECURSIVE_RUN_NO_SCRIPT.
+      #
+      # The affected path only applies to pnpm workspaces (PNPM_RECURSIVE=-r
+      # from the "Check if monorepo" step). Non-workspace repos have no packages
+      # to filter, so they fall through to the full build/test regardless of
+      # event type.
+      #
+      # Root dependency files belong to no package, so the filter never matches
+      # them: a catalog or lockfile bump would build nothing and still go green,
+      # and Dependabot auto-merges on that result. Those PRs run the full set.
+      #------------------------------------------------------------------------
+      - name: "Check for workspace-wide dependency changes"
+        if: github.event_name == 'pull_request' && env.PNPM_RECURSIVE == '-r'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if git diff --quiet "origin/$BASE_REF...HEAD" -- pnpm-lock.yaml pnpm-workspace.yaml package.json; then
+            echo "WORKSPACE_CHANGED=false" >> "$GITHUB_ENV"
+          else
+            echo "WORKSPACE_CHANGED=true" >> "$GITHUB_ENV"
+          fi
+      - name: "Build (affected)"
+        if: github.event_name == 'pull_request' && env.PNPM_RECURSIVE == '-r' && env.WORKSPACE_CHANGED != 'true'
+        run: pnpm --if-present --filter "...[origin/${{ github.base_ref }}]..." build
+      - name: "Build (full)"
+        if: github.event_name != 'pull_request' || env.PNPM_RECURSIVE != '-r' || env.WORKSPACE_CHANGED == 'true'
         run: pnpm ${{ env.PNPM_RECURSIVE }} build
-      - name: "Test"
+      - name: "Test (affected)"
+        if: github.event_name == 'pull_request' && env.PNPM_RECURSIVE == '-r' && env.WORKSPACE_CHANGED != 'true'
+        run: pnpm --if-present --filter "...[origin/${{ github.base_ref }}]" test
+      - name: "Test (full)"
+        if: github.event_name != 'pull_request' || env.PNPM_RECURSIVE != '-r' || env.WORKSPACE_CHANGED == 'true'
         run: pnpm ${{ env.PNPM_RECURSIVE }} test
+      #------------------------------------------------------------------------
+      # "changeset version --snapshot" only renames packages named in a pending
+      # changeset, but "changeset publish" publishes every public package whose
+      # version is not on npm yet. npm can take minutes to list a new release, so
+      # a PR run in that window would publish the real release itself. Marking
+      # the packages that got no snapshot version private, in this checkout only,
+      # keeps them out of the publish and out of the report below.
+      #------------------------------------------------------------------------
       - name: "Publish snapshot packages"
-        if: matrix.node-version == inputs.publish-node-version && github.ref == 'refs/heads/develop' && github.event_name != 'pull_request' && inputs.publish
-        run: pnpx @changesets/cli publish --tag snapshot --no-git-tag
+        if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && steps.changesets.outputs.pending == 'true'
+        run: |
+          set -o pipefail
+          pnpm -r ls --depth -1 --json \
+            | jq -r '.[] | select(.private != true and .version != null and (.version | startswith("0.0.0-") | not)) | .path' \
+            | while read -r dir; do
+                echo "Not a snapshot, skipping: $dir"
+                (cd "$dir" && npm pkg set private=true --json)
+              done
+          pnpm exec changeset publish --tag snapshot --no-git-tag
+      #------------------------------------------------------------------------
+      # Otherwise the exact version exists only in this step's log. Write it to
+      # the job summary, and on a PR keep a single comment current
+      # ("--edit-last" rewrites this job's own last comment rather than adding
+      # one per push). Fork PRs get a read-only token, so the comment is
+      # skipped there instead of failing the publish.
+      #------------------------------------------------------------------------
+      - name: "Report snapshot versions"
+        if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && steps.changesets.outputs.pending == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          IS_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          pnpm -r ls --depth -1 --json \
+            | jq -r '.[] | select(.private != true and .version != null) | "- `\(.name)@\(.version)`"' \
+            > "$RUNNER_TEMP/packages.md"
+          if [ ! -s "$RUNNER_TEMP/packages.md" ]; then
+            echo "No public packages were published"
+            exit 0
+          fi
+          {
+            echo "### Snapshot published"
+            echo
+            cat "$RUNNER_TEMP/packages.md"
+            echo
+            echo "Pin the exact version above to test this branch. The \`snapshot\` dist-tag points at the newest snapshot from *any* branch, so it moves when another PR publishes."
+          } > "$RUNNER_TEMP/summary.md"
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$PR_NUMBER" ] && [ "$IS_FORK" != "true" ]; then
+            gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/summary.md" --edit-last --create-if-none \
+              || gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/summary.md"
+          fi
       - name: "Commit and push release version bump"
-        if: matrix.node-version == inputs.publish-node-version && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.publish
+        if: matrix.node-version == inputs.publish-node-version && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           git config user.email "${{ inputs.github-email }}"
           git config user.name "${{ inputs.github-name }}"
-          git commit -a -m "Publish packages" -m "[skip ci]"
-          git push
+          if ! git diff --quiet; then
+            git commit -a -m "Publish packages" -m "[skip ci]"
+            git push
+          else
+            echo "No changes to commit"
+          fi
       - name: "Publish release packages"
-        if: matrix.node-version == inputs.publish-node-version && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.publish
-        run: pnpx @changesets/cli publish
+        if: matrix.node-version == inputs.publish-node-version && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: pnpm exec changeset publish
       - name: "Push release tags"
-        if: matrix.node-version == inputs.publish-node-version && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.publish
+        if: matrix.node-version == inputs.publish-node-version && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: git push --follow-tags

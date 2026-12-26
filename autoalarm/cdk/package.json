@@ -1,0 +1,45 @@
+{
+  "name": "autoalarm-cdk",
+  "version": "1.14.8",
+  "private": true,
+  "description": "AWS CDK app that deploys AutoAlarm, tag-driven CloudWatch alarm automation.",
+  "homepage": "https://github.com/truemark/public/tree/main/autoalarm",
+  "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:truemark/public.git"
+  },
+  "bin": {
+    "autoalarm": "bin/auto-alarm.js"
+  },
+  "scripts": {
+    "prebuild": "biome check",
+    "build": "tsc",
+    "watch": "tsc -w",
+    "test": "vitest run --testTimeout=30000",
+    "cdk": "cdk",
+    "clean": "rm -rf cdk.out && find bin lib -type f \\( -name '*.d.ts' -o -name '*.js' \\) -delete",
+    "fix": "biome check --write .",
+    "fmt": "biome format --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "@types/node": "catalog:",
+    "autoalarm-handlers": "workspace:",
+    "aws-cdk": "catalog:",
+    "esbuild": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "catalog:",
+    "cdk-monitoring-constructs": "catalog:",
+    "constructs": "catalog:",
+    "source-map-support": "catalog:",
+    "truemark-cdk-lib": "workspace:"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
