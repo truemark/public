@@ -139,9 +139,30 @@ jobs:
           else
             echo "pending=false" >> "$GITHUB_OUTPUT"
           fi
+      #------------------------------------------------------------------------
+      # The label becomes part of the version ("0.0.0-<label>-<timestamp>"), so
+      # it is what says where a snapshot came from once it sits in someone's
+      # package.json. Pull request runs label it with the PR number; a branch
+      # push carries no PR number, so it falls back to the branch name,
+      # sanitized because a branch name is not a valid semver prerelease
+      # identifier on its own (a "{user}/{name}" branch carries a slash).
+      # Manual runs reach neither: workflow_dispatch is outside the condition
+      # below. Both values reach the shell through env, since a branch name is
+      # attacker-controlled on a fork.
+      #------------------------------------------------------------------------
       - name: "Snapshot version packages"
         if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && steps.changesets.outputs.pending == 'true'
-        run: pnpm exec changeset version --snapshot snapshot
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            LABEL="pr-$PR_NUMBER"
+          else
+            LABEL="${BRANCH//[^a-zA-Z0-9]/-}"
+          fi
+          echo "Snapshot label: $LABEL"
+          pnpm exec changeset version --snapshot "$LABEL"
       - name: "Release version packages"
         if: matrix.node-version == inputs.publish-node-version && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: pnpm exec changeset version
@@ -179,6 +200,39 @@ jobs:
       - name: "Publish snapshot packages"
         if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && steps.changesets.outputs.pending == 'true'
         run: pnpm exec changeset publish --tag snapshot --no-git-tag
+      #------------------------------------------------------------------------
+      # Otherwise the exact version exists only in this step's log. Write it to
+      # the job summary, and on a PR keep a single comment current
+      # ("--edit-last" rewrites this job's own last comment rather than adding
+      # one per push). Fork PRs get a read-only token, so the comment is
+      # skipped there instead of failing the publish.
+      #------------------------------------------------------------------------
+      - name: "Report snapshot versions"
+        if: matrix.node-version == inputs.publish-node-version && ((github.ref != 'refs/heads/main' && github.event_name == 'push') || (github.base_ref == 'main' && github.event_name == 'pull_request')) && github.actor != 'dependabot[bot]' && steps.changesets.outputs.pending == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          IS_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          pnpm -r ls --depth -1 --json \
+            | jq -r '.[] | select(.private != true and .version != null) | "- `\(.name)@\(.version)`"' \
+            > "$RUNNER_TEMP/packages.md"
+          if [ ! -s "$RUNNER_TEMP/packages.md" ]; then
+            echo "No public packages were published"
+            exit 0
+          fi
+          {
+            echo "### Snapshot published"
+            echo
+            cat "$RUNNER_TEMP/packages.md"
+            echo
+            echo "Pin the exact version above to test this branch. The \`snapshot\` dist-tag points at the newest snapshot from *any* branch, so it moves when another PR publishes."
+          } > "$RUNNER_TEMP/summary.md"
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$PR_NUMBER" ] && [ "$IS_FORK" != "true" ]; then
+            gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/summary.md" --edit-last --create-if-none \
+              || gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/summary.md"
+          fi
       - name: "Commit and push release version bump"
         if: matrix.node-version == inputs.publish-node-version && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |

@@ -177,3 +177,39 @@ test('StandardNetwork with natType none does not create NAT resources', () => {
   // Verify no NAT instance routes exist
   expect(natRoutes.length).toBe(0);
 });
+
+test('StandardNetwork ignores subnet tags for disabled subnet groups', () => {
+  const stack = HelperTest.stack();
+  new StandardNetwork(stack, 'TestNetwork', {
+    name: 'TestNetwork',
+    vpcCidr: '10.0.0.0/16',
+    azCount: 2,
+    createPublicSubnets: false,
+    createIntraSubnets: false,
+    // Tags are supplied for groups that are not created. These must be
+    // dropped rather than forwarded, since ExtendedVpc rejects tags naming
+    // a group that does not exist.
+    publicSubnetTags: {Tier: 'public'},
+    intraSubnetTags: {Tier: 'intra'},
+    databaseSubnetTags: {Tier: 'data'},
+  });
+  const template = Template.fromStack(stack);
+
+  // Tags for the enabled group are still applied.
+  template.resourcePropertiesCountIs(
+    'AWS::EC2::Subnet',
+    {Tags: Match.arrayWith([{Key: 'Tier', Value: 'data'}])},
+    2,
+  );
+  // Tags naming the disabled groups reach nothing.
+  template.resourcePropertiesCountIs(
+    'AWS::EC2::Subnet',
+    {Tags: Match.arrayWith([{Key: 'Tier', Value: 'public'}])},
+    0,
+  );
+  template.resourcePropertiesCountIs(
+    'AWS::EC2::Subnet',
+    {Tags: Match.arrayWith([{Key: 'Tier', Value: 'intra'}])},
+    0,
+  );
+});
