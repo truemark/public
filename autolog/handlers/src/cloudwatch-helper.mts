@@ -92,6 +92,28 @@ export async function getSubscriptionFilter(
   }
 }
 
+const MAX_CONFLICT_ATTEMPTS = 6;
+
+// CloudWatch Logs aborts concurrent filter changes to one log group, and the
+// SDK does not retry that error. The jitter separates the callers, which would
+// otherwise collide again.
+async function retryOnConflict<T>(update: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await update();
+    } catch (e) {
+      if (
+        (e as Error).name !== 'OperationAbortedException' ||
+        attempt === MAX_CONFLICT_ATTEMPTS
+      ) {
+        throw e;
+      }
+      const delay = 200 * 2 ** (attempt - 1) * (0.5 + Math.random());
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
 export interface CreateSubscriptionFilterProps {
   readonly logGroupName: string;
   readonly filterName: string;
@@ -111,7 +133,7 @@ export async function createOrUpdateSubscriptionFilter(
     roleArn: props.roleArn,
     distribution: 'ByLogStream',
   });
-  const response = await client.send(command);
+  const response = await retryOnConflict(() => client.send(command));
   log.trace().unknown('response', response).msg('Created subscription filter');
   return command.input.filterName!;
 }
@@ -128,7 +150,7 @@ export async function deleteSubscriptionFilter(
     logGroupName: props.logGroupName,
     filterName: props.filterName,
   });
-  const response = await client.send(command);
+  const response = await retryOnConflict(() => client.send(command));
   log.trace().unknown('response', response).msg('Deleted subscription filter');
 }
 

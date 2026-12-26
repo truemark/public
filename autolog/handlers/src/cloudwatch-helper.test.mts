@@ -1,11 +1,25 @@
 import {
   CloudWatchLogsClient,
+  DeleteSubscriptionFilterCommand,
   ListTagsForResourceCommand,
+  PutSubscriptionFilterCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
 import * as logging from '@nr1e/logging';
 import {mockClient} from 'aws-sdk-client-mock';
-import {afterEach, beforeAll, beforeEach, describe, expect, test} from 'vitest';
-import {getLogGroupTags} from './cloudwatch-helper.mjs';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from 'vitest';
+import {
+  createOrUpdateSubscriptionFilter,
+  deleteSubscriptionFilter,
+  getLogGroupTags,
+} from './cloudwatch-helper.mjs';
 
 const cwLogsMock = mockClient(CloudWatchLogsClient);
 
@@ -76,5 +90,70 @@ describe('getLogGroupTags', () => {
       securitylake: 'true',
       securitylakeclass: 'API_ACTIVITY',
     });
+  });
+});
+
+describe('subscription filter conflicts', () => {
+  const conflict = Object.assign(new Error('conflict'), {
+    name: 'OperationAbortedException',
+  });
+  const filter = {logGroupName: '/aws/lambda/my-app', filterName: 'AutoLog'};
+  const put = () =>
+    createOrUpdateSubscriptionFilter({
+      ...filter,
+      deliveryStreamArn: 'arn:aws:firehose:...',
+      roleArn: 'arn:aws:iam:...',
+    });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('retries a conflicting put', async () => {
+    cwLogsMock
+      .on(PutSubscriptionFilterCommand)
+      .rejectsOnce(conflict)
+      .resolves({});
+    const result = put();
+    await vi.runAllTimersAsync();
+    expect(await result).toBe('AutoLog');
+    expect(cwLogsMock.commandCalls(PutSubscriptionFilterCommand)).toHaveLength(
+      2,
+    );
+  });
+
+  test('retries a conflicting delete', async () => {
+    cwLogsMock
+      .on(DeleteSubscriptionFilterCommand)
+      .rejectsOnce(conflict)
+      .resolves({});
+    const result = deleteSubscriptionFilter(filter);
+    await vi.runAllTimersAsync();
+    await result;
+    expect(
+      cwLogsMock.commandCalls(DeleteSubscriptionFilterCommand),
+    ).toHaveLength(2);
+  });
+
+  test('gives up when the conflict persists', async () => {
+    cwLogsMock.on(PutSubscriptionFilterCommand).rejects(conflict);
+    const assertion = expect(put()).rejects.toThrow('conflict');
+    await vi.runAllTimersAsync();
+    await assertion;
+    expect(cwLogsMock.commandCalls(PutSubscriptionFilterCommand)).toHaveLength(
+      6,
+    );
+  });
+
+  test('does not retry other errors', async () => {
+    cwLogsMock.on(PutSubscriptionFilterCommand).rejects(new Error('denied'));
+    await expect(put()).rejects.toThrow('denied');
+    expect(cwLogsMock.commandCalls(PutSubscriptionFilterCommand)).toHaveLength(
+      1,
+    );
   });
 });
