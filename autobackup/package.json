@@ -1,6 +1,6 @@
 {
   "name": "autobackup",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Configures tag-based automated backups using AWS backup.",
   "homepage": "https://github.com/truemark/public/tree/main/autobackup",

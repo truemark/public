@@ -1,6 +1,6 @@
 {
   "name": "autoalarm-cdk",
-  "version": "1.14.7",
+  "version": "1.14.8",
   "private": true,
   "description": "AWS CDK app that deploys AutoAlarm, tag-driven CloudWatch alarm automation.",
   "homepage": "https://github.com/truemark/public/tree/main/autoalarm",

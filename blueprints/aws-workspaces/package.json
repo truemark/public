@@ -1,6 +1,6 @@
 {
   "name": "aws-workspaces",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Deploys HIPAA-compliant AWS WorkSpaces with managed directory and encrypted storage.",
   "homepage": "https://github.com/truemark/public/tree/main/blueprints/aws-workspaces",
