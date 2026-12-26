@@ -181,8 +181,11 @@ export class QwikFunction extends ExtendedNodejsFunction {
         ],
       },
       {
-        source: join(props.entry, 'dist', 'assets'),
-        prefix: 'assets',
+        // Filtered from `dist`, because a build without assets has no `assets`
+        // directory to use as the source.
+        source: join(props.entry, 'dist'),
+        exclude: ['*'],
+        include: ['assets/*'],
         prune: false,
         cacheControl: immutable,
       },

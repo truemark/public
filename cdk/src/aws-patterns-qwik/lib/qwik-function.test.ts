@@ -100,6 +100,19 @@ test('QwikFunction shifts traffic only after its content is uploaded', () => {
   expect(alias.DependsOn).toEqual(expect.arrayContaining(deployments));
 });
 
+test('QwikFunction accepts a build with no assets directory', () => {
+  const bare = mkdtempSync(join(tmpdir(), 'qwik-'));
+  for (const dir of ['server', 'dist/build']) {
+    mkdirSync(join(bare, dir), {recursive: true});
+    writeFileSync(join(bare, dir, 'file.js'), dir);
+  }
+  functionTemplate({entry: bare}).resourceCountIs(
+    'Custom::CDKBucketDeployment',
+    3,
+  );
+  rmSync(bare, {recursive: true});
+});
+
 test('QwikFunction merges environment over its defaults', () => {
   functionTemplate({
     environment: {APP_ENV: 'test', HOST_HEADER: 'host'},

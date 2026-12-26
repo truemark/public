@@ -51,3 +51,14 @@ test('UploadEdge serves the bucket with security and CORS headers', () => {
     },
   });
 });
+
+test('UploadEdge takes a bucket from another stack', () => {
+  const app = HelperTest.app();
+  const uploads = new UploadBucket(HelperTest.stack(app, 'Data'), 'Uploads');
+  new UploadEdge(HelperTest.stack(app, 'Edge'), 'Edge', {
+    zones: ['example.com'],
+    bucket: uploads.bucket,
+    oacId: uploads.originAccessControlId,
+  });
+  app.synth();
+});

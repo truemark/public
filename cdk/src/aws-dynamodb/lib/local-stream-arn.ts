@@ -59,6 +59,9 @@ export class LocalStreamArn extends Construct {
         ],
       }),
     });
+    // The table name is a literal when the table's stack is in another region, so
+    // it does not make the lookup wait for the table.
+    describe.node.addDependency(props.table);
     this.streamArn = describe.getResponseField('Table.LatestStreamArn');
   }
 }

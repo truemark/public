@@ -1,9 +1,5 @@
 import {Duration} from 'aws-cdk-lib';
-import {
-  type Distribution,
-  S3OriginAccessControl,
-} from 'aws-cdk-lib/aws-cloudfront';
-import {S3BucketOrigin} from 'aws-cdk-lib/aws-cloudfront-origins';
+import type {Distribution} from 'aws-cdk-lib/aws-cloudfront';
 import {RecordTarget} from 'aws-cdk-lib/aws-route53';
 import {CloudFrontTarget} from 'aws-cdk-lib/aws-route53-targets';
 import type {IBucket} from 'aws-cdk-lib/aws-s3';
@@ -13,6 +9,7 @@ import {
   Invalidation,
   StandardSecurityHeadersPolicy,
 } from '../../aws-cloudfront/index';
+import {oacBucketOrigin} from '../../aws-cloudfront/lib/oac-bucket-origin';
 import {DomainName} from '../../aws-route53/index';
 
 /**
@@ -32,7 +29,10 @@ export interface UploadEdgeProps {
    * @default 'uploads'
    */
   readonly prefix?: string;
-  /** The public upload bucket to serve. */
+  /**
+   * The public upload bucket to serve. Must already let CloudFront read it, as
+   * UploadBucket does.
+   */
   readonly bucket: IBucket;
   /**
    * Origin Access Control id of the bucket (UploadBucket.originAccessControlId)
@@ -81,13 +81,7 @@ export class UploadEdge extends Construct {
       domainNames,
     );
 
-    const origin = S3BucketOrigin.withOriginAccessControl(props.bucket, {
-      originAccessControl: S3OriginAccessControl.fromOriginAccessControlId(
-        this,
-        'Oac',
-        props.oacId,
-      ),
-    });
+    const origin = oacBucketOrigin(this, 'Uploads', props.bucket, props.oacId);
 
     const responseHeadersPolicy = new StandardSecurityHeadersPolicy(
       this,

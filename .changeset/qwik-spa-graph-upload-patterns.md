@@ -11,4 +11,5 @@ Add patterns for Qwik applications, single page applications, GraphQL APIs and b
 - **`aws-cloudfront`** gains `BestOriginFunction`, a Lambda@Edge function that picks the nearest origin from latency CNAMEs, `ForwardedHostFunction` and `StandardSecurityHeadersPolicy`.
 - **`aws-dynamodb`** gains `LocalStreamArn`, which looks up the stream ARN of a global table's replica in the stack's own region.
 - **`BucketDeploymentConfig`** gains `contentType`, and `deploy` on `ExtendedBucket`, `CloudFrontBucketV2` and `WebsiteBucket` now returns the deployments it creates. A subclass that overrides `deploy` must return them too.
+- **`RedirectFunction` keeps the query string** when it redirects. It used to drop it, so `www.example.com/a?b=c` went to `example.com/a`. This changes every existing distribution that uses it, including through `DomainRedirect`.
 - The documentation for `BucketDeploymentConfig.prune` said the default is `false`. It has always been `true`, and now says so.

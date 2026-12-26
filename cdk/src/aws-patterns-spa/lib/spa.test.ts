@@ -81,3 +81,45 @@ test('SpaEdge adds the auth behavior only when it has an auth origin', () => {
     },
   );
 });
+
+test('SpaEdge takes buckets from other stacks without changing them', () => {
+  const path = mkdtempSync(join(tmpdir(), 'spa-'));
+  writeFileSync(join(path, 'index.html'), '');
+  const app = HelperTest.app();
+  const buckets = ['A', 'B'].map((id) => {
+    const content = new SpaBucket(HelperTest.stack(app, id), 'Content', {path});
+    return {bucket: content.bucket, oacId: content.originAccessControlId};
+  });
+  const stack = HelperTest.stack(app, 'Edge');
+  new SpaEdge(stack, 'Edge', {
+    domainNames: [{zone: 'example.com'}],
+    primaryBucket: buckets[0],
+    secondaryBucket: buckets[1],
+  });
+  app.synth();
+  rmSync(path, {recursive: true});
+  Template.fromStack(stack).resourceCountIs('AWS::S3::BucketPolicy', 0);
+});
+
+test('SpaEdge can disassociate its edge functions and keep them', () => {
+  const template = edgeTemplate({
+    authOrigin: 'auth-origin.example.com',
+    disassociateFunctions: true,
+  });
+  template.hasResourceProperties('AWS::CloudFront::Distribution', {
+    DistributionConfig: {
+      CacheBehaviors: [
+        Match.objectLike({
+          PathPattern: '/auth/*',
+          LambdaFunctionAssociations: [],
+          FunctionAssociations: [],
+        }),
+      ],
+    },
+  });
+  template.hasResourceProperties('AWS::Lambda::Function', {
+    Handler: 'index.handler',
+    MemorySize: 128,
+    Runtime: 'nodejs24.x',
+  });
+});

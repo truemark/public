@@ -2,13 +2,11 @@ import {Duration} from 'aws-cdk-lib';
 import {
   type Distribution,
   FunctionEventType,
-  type IOrigin,
   LambdaEdgeEventType,
   OriginProtocolPolicy,
   OriginSslPolicy,
-  S3OriginAccessControl,
 } from 'aws-cdk-lib/aws-cloudfront';
-import {HttpOrigin, S3BucketOrigin} from 'aws-cdk-lib/aws-cloudfront-origins';
+import {HttpOrigin} from 'aws-cdk-lib/aws-cloudfront-origins';
 import {RecordTarget} from 'aws-cdk-lib/aws-route53';
 import {CloudFrontTarget} from 'aws-cdk-lib/aws-route53-targets';
 import type {IBucket} from 'aws-cdk-lib/aws-s3';
@@ -21,6 +19,7 @@ import {
   type RobotsBehavior,
   StandardSecurityHeadersPolicy,
 } from '../../aws-cloudfront/index';
+import {oacBucketOrigin} from '../../aws-cloudfront/lib/oac-bucket-origin';
 import {DomainName} from '../../aws-route53/index';
 
 /**
@@ -36,6 +35,7 @@ export interface SpaEdgeDomainNameProps {
  * Bucket served by a SpaEdge.
  */
 export interface SpaEdgeBucketProps {
+  /** Must already let CloudFront read it, as SpaBucket does. */
   readonly bucket: IBucket;
   /** Origin Access Control id of the bucket (SpaBucket.originAccessControlId). */
   readonly oacId: string;
@@ -67,6 +67,14 @@ export interface SpaEdgeProps {
    * @default 'index.html'
    */
   readonly indexFile?: string;
+  /**
+   * Leaves the edge functions off the `/auth/*` behavior. Lambda@Edge replicas
+   * can only be deleted after the function is disassociated, so deploy with this
+   * set before removing authOrigin or the construct.
+   *
+   * @default false
+   */
+  readonly disassociateFunctions?: boolean;
   /** @default 'Disallow' */
   readonly robotsBehavior?: RobotsBehavior;
   /**
@@ -118,30 +126,20 @@ export class SpaEdge extends Construct {
       'ResponseHeadersPolicy',
     );
 
-    const primaryOrigin = S3BucketOrigin.withOriginAccessControl(
+    const primaryOrigin = oacBucketOrigin(
+      this,
+      'Primary',
       props.primaryBucket.bucket,
-      {
-        originAccessControl: S3OriginAccessControl.fromOriginAccessControlId(
-          this,
-          'PrimaryOac',
-          props.primaryBucket.oacId,
-        ),
-      },
+      props.primaryBucket.oacId,
     );
-
-    let secondaryOrigin: IOrigin | undefined;
-    if (props.secondaryBucket) {
-      secondaryOrigin = S3BucketOrigin.withOriginAccessControl(
-        props.secondaryBucket.bucket,
-        {
-          originAccessControl: S3OriginAccessControl.fromOriginAccessControlId(
-            this,
-            'SecondaryOac',
-            props.secondaryBucket.oacId,
-          ),
-        },
-      );
-    }
+    const secondaryOrigin = props.secondaryBucket
+      ? oacBucketOrigin(
+          this,
+          'Secondary',
+          props.secondaryBucket.bucket,
+          props.secondaryBucket.oacId,
+        )
+      : undefined;
 
     const indexFile = props.indexFile ?? 'index.html';
     const builder = new DistributionBuilder(this, 'Default')
@@ -197,18 +195,26 @@ export class SpaEdge extends Construct {
         )
         .apiDefaults(['X-Qrl', 'x-forwarded-host'])
         .responseHeadersPolicy(responseHeadersPolicy)
-        .functionAssociations([
-          {
-            eventType: FunctionEventType.VIEWER_REQUEST,
-            function: forwardedHostFunction.function,
-          },
-        ])
-        .edgeLambdas([
-          {
-            eventType: LambdaEdgeEventType.ORIGIN_REQUEST,
-            functionVersion: bestOriginFunction.currentVersion,
-          },
-        ]);
+        .functionAssociations(
+          props.disassociateFunctions
+            ? []
+            : [
+                {
+                  eventType: FunctionEventType.VIEWER_REQUEST,
+                  function: forwardedHostFunction.function,
+                },
+              ],
+        )
+        .edgeLambdas(
+          props.disassociateFunctions
+            ? []
+            : [
+                {
+                  eventType: LambdaEdgeEventType.ORIGIN_REQUEST,
+                  functionVersion: bestOriginFunction.currentVersion,
+                },
+              ],
+        );
     }
 
     this.distribution = builder.toDistribution();
