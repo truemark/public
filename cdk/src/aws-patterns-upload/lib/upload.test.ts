@@ -1,0 +1,53 @@
+import {Match, Template} from 'aws-cdk-lib/assertions';
+import {test} from 'vitest';
+import {HelperTest} from '../../helper.test';
+import {UploadBucket} from './upload-bucket';
+import {UploadEdge} from './upload-edge';
+
+test('UploadBucket accepts browser uploads and is retained by default', () => {
+  const stack = HelperTest.stack();
+  new UploadBucket(stack, 'Uploads', {
+    allowedOrigins: ['https://example.com'],
+  });
+  Template.fromStack(stack).hasResource('AWS::S3::Bucket', {
+    DeletionPolicy: 'Retain',
+    Properties: {
+      CorsConfiguration: {
+        CorsRules: [
+          Match.objectLike({
+            AllowedOrigins: ['https://example.com'],
+            AllowedMethods: ['POST', 'PUT', 'GET', 'HEAD'],
+          }),
+        ],
+      },
+      PublicAccessBlockConfiguration: Match.objectLike({
+        BlockPublicPolicy: true,
+      }),
+    },
+  });
+});
+
+test('UploadEdge serves the bucket with security and CORS headers', () => {
+  const stack = HelperTest.stack();
+  const uploads = new UploadBucket(stack, 'Uploads');
+  new UploadEdge(stack, 'Edge', {
+    zones: ['example.com'],
+    bucket: uploads.bucket,
+    oacId: uploads.originAccessControlId,
+  });
+  const template = Template.fromStack(stack);
+  template.hasResourceProperties('AWS::CloudFront::Distribution', {
+    DistributionConfig: {Aliases: ['uploads.example.com']},
+  });
+  template.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
+    ResponseHeadersPolicyConfig: {
+      CorsConfig: Match.anyValue(),
+      SecurityHeadersConfig: {
+        ContentTypeOptions: {Override: true},
+        StrictTransportSecurity: Match.objectLike({
+          AccessControlMaxAgeSec: 31536000,
+        }),
+      },
+    },
+  });
+});

@@ -1,3 +1,2 @@
-export * from './app-function';
-export * from './app-function-edge';
-export * from './best-origin-function';
+export * from './qwik-function';
+export * from './qwik-function-edge';
