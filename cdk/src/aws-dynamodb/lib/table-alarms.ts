@@ -1,7 +1,9 @@
-import type {Duration} from 'aws-cdk-lib';
+import {createHash} from 'node:crypto';
+import {type Duration, Token} from 'aws-cdk-lib';
 import type {ITable} from 'aws-cdk-lib/aws-dynamodb';
 import {MonitoringNamingStrategy} from 'cdk-monitoring-constructs';
 import type {
+  AlarmFactoryDefaults,
   ConsumedCapacityThreshold,
   ErrorCountThreshold,
   LatencyThreshold,
@@ -13,6 +15,12 @@ import {
   type AlarmsCategoryOptions,
   type AlarmsOptions,
 } from '../../aws-monitoring/index';
+
+const ALARM_NAME_MAX_LENGTH = 255;
+
+// The longest ending cdk-monitoring-constructs puts after an index alarm's
+// friendly name.
+const INDEX_ALARM_NAME_ENDING = '-Write-Throttled-Events-Critical';
 
 /**
  * Category options for CloudWatch alarms for DynamoDB Tables.
@@ -170,16 +178,7 @@ export class TableAlarms extends AlarmsBase<
       this.monitoringFacade.monitorDynamoTableGlobalSecondaryIndex({
         table: this.props.table,
         globalSecondaryIndexName: indexName,
-        // The default name is the index name alone, which collides between
-        // tables in one stack: every StandardTable has a Gs1. The table's name
-        // and the index name alone are still ambiguous, since index Gs1 on
-        // table Orders reads the same as a table named Orders-Gs1, so the name
-        // ends with a hash of the table's construct path.
-        alarmFriendlyName: [
-          this.tableAlarmName(),
-          indexName,
-          this.props.table.node.addr.slice(-8),
-        ].join('-'),
+        alarmFriendlyName: this.indexAlarmName(indexName),
         addToSummaryDashboard:
           onDashboards && (this.props.addToSummaryDashboard ?? true),
         addToDetailDashboard:
@@ -200,6 +199,50 @@ export class TableAlarms extends AlarmsBase<
           ),
       });
     }
+  }
+
+  /**
+   * The default name is the index name alone, which collides between tables in
+   * one stack: every StandardTable has a Gs1. The table's name and the index
+   * name alone are still ambiguous, since index Gs1 on table Orders reads the
+   * same as a table named Orders-Gs1, so the name ends with a hash of the
+   * table's construct path and the index name. Table and index names can each
+   * be 255 characters, which is all an alarm name may be, so the readable part
+   * is cut to what fits and the hash keeps cut names apart.
+   */
+  private indexAlarmName(indexName: string): string {
+    const table = this.props.table;
+    const tableName = this.tableAlarmName();
+    const hash = createHash('sha256')
+      .update(`${table.node.addr}/${indexName}`)
+      .digest('hex')
+      .slice(0, 8);
+    const prefix = (
+      this.monitoringFacade as unknown as {
+        alarmFactoryDefaults: AlarmFactoryDefaults;
+      }
+    ).alarmFactoryDefaults.alarmNamePrefix;
+    if ([prefix, tableName, indexName].some((v) => Token.isUnresolved(v))) {
+      return [tableName, indexName, hash].join('-');
+    }
+    // prefix-table-index-hash, then the ending
+    const room = Math.max(
+      ALARM_NAME_MAX_LENGTH -
+        INDEX_ALARM_NAME_ENDING.length -
+        prefix.length -
+        hash.length -
+        3,
+      0,
+    );
+    const indexLength = Math.min(
+      indexName.length,
+      Math.max(Math.floor(room / 2), room - tableName.length),
+    );
+    return [
+      tableName.slice(0, room - indexLength),
+      indexName.slice(0, indexLength),
+      hash,
+    ].join('-');
   }
 
   /**

@@ -36,7 +36,7 @@ test('Create TableV2', () => {
   template.resourceCountIs(ResourceType.CLOUDWATCH_ALARM, 5);
 });
 
-// Index alarm names end the table and index name with a hash of the table's path.
+// Index alarm names end the table and index name with a hash of the table's path and the index name.
 const indexAlarmName = (name: string) =>
   Match.stringLikeRegexp(
     `^${name}-[0-9a-f]{8}-Read-Throttled-Events-Critical$`,
@@ -146,4 +146,28 @@ test('An index alarm does not collide with the alarm of a table named after it',
   template.hasResourceProperties(ResourceType.CLOUDWATCH_ALARM, {
     AlarmName: indexAlarmName('TestStack-Orders-Gs1'),
   });
+});
+
+test('Index alarm names fit CloudWatch when the table and index names are long', () => {
+  const stack = HelperTest.stack();
+  const tableName = 't'.repeat(120);
+  const indexNames = [`${'i'.repeat(119)}1`, `${'i'.repeat(119)}2`];
+  new ExtendedTableV2(stack, 'Table', {
+    tableName,
+    partitionKey: {name: 'Pk', type: AttributeType.STRING},
+    billing: Billing.onDemand(),
+    globalSecondaryIndexes: indexNames.map((indexName) => ({
+      indexName,
+      partitionKey: {name: 'Gs1Pk', type: AttributeType.STRING},
+    })),
+  });
+  const alarms = Template.fromStack(stack).findResources(
+    ResourceType.CLOUDWATCH_ALARM,
+  );
+  const names = Object.values(alarms).map(
+    (alarm) => alarm.Properties.AlarmName as string,
+  );
+  // three for the table, plus read and write throttles for each index
+  expect(new Set(names).size).toBe(7);
+  expect(Math.max(...names.map((name) => name.length))).toBe(255);
 });

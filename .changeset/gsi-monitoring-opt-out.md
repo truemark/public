@@ -23,8 +23,10 @@ new StandardTableV2(this, 'Core', {
 write-throttle alarm, named `<prefix>-<table>-<index name>-<hash>-Read-Throttled-Events-Critical`
 (and `-Write-`), where `<table>` is whatever the table's own alarms use: its explicit `tableName`
 when it has one, otherwise its construct id. `<hash>` is eight hex characters derived from the
-table's construct path; it keeps index `Gs1` on a table named `Orders` from colliding with the
-alarms of a table named `Orders-Gs1`, and changes only if the table moves in the construct tree.
+table's construct path and the index name; it keeps index `Gs1` on a table named `Orders` from
+colliding with the alarms of a table named `Orders-Gs1`, and changes only if the table moves in
+the construct tree. When the whole name would pass CloudWatch's 255-character limit, the table
+and index names in it are cut to fit and the hash keeps the cut names distinct.
 They use the table's existing `maxReadThrottledEventsCount` and
 `maxWriteThrottledEventsCount` thresholds — critical at more than 0 by default — and the same
 notification topics and actions as the table's alarms. Expect two additional
