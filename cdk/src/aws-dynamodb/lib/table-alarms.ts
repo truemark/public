@@ -226,14 +226,17 @@ export class TableAlarms extends AlarmsBase<
       return [tableName, indexName, hash].join('-');
     }
     // prefix-table-index-hash, then the ending
-    const room = Math.max(
+    const room =
       ALARM_NAME_MAX_LENGTH -
-        INDEX_ALARM_NAME_ENDING.length -
-        prefix.length -
-        hash.length -
-        3,
-      0,
-    );
+      INDEX_ALARM_NAME_ENDING.length -
+      prefix.length -
+      hash.length -
+      3;
+    if (room < 0) {
+      throw new Error(
+        `The alarm name prefix is ${prefix.length} characters, which leaves no room for the alarms of index ${indexName} within the ${ALARM_NAME_MAX_LENGTH} characters of a CloudWatch alarm name. Shorten the alarmNamePrefix of the MonitoringFacade by at least ${-room} characters.`,
+      );
+    }
     const indexLength = Math.min(
       indexName.length,
       Math.max(Math.floor(room / 2), room - tableName.length),

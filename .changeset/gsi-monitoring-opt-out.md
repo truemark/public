@@ -27,6 +27,8 @@ table's construct path and the index name; it keeps index `Gs1` on a table named
 colliding with the alarms of a table named `Orders-Gs1`, and changes only if the table moves in
 the construct tree. When the whole name would pass CloudWatch's 255-character limit, the table
 and index names in it are cut to fit and the hash keeps the cut names distinct.
+A `MonitoringFacade` whose alarm name prefix is longer than 212 characters leaves no room for an
+index alarm name at all, and synthesis fails with an error saying how much to shorten it by.
 They use the table's existing `maxReadThrottledEventsCount` and
 `maxWriteThrottledEventsCount` thresholds — critical at more than 0 by default — and the same
 notification topics and actions as the table's alarms. Expect two additional

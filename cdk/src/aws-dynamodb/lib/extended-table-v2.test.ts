@@ -1,5 +1,6 @@
 import {Match, Template} from 'aws-cdk-lib/assertions';
 import {AttributeType, Billing} from 'aws-cdk-lib/aws-dynamodb';
+import {MonitoringFacade} from 'cdk-monitoring-constructs';
 import {Construct} from 'constructs';
 import {expect, test} from 'vitest';
 import {ExtendedStack} from '../../aws-cdk/index';
@@ -170,4 +171,42 @@ test('Index alarm names fit CloudWatch when the table and index names are long',
   // three for the table, plus read and write throttles for each index
   expect(new Set(names).size).toBe(7);
   expect(Math.max(...names.map((name) => name.length))).toBe(255);
+});
+
+const tableWithAlarmNamePrefix = (prefixLength: number) => {
+  const stack = HelperTest.stack();
+  new ExtendedTableV2(stack, 'T', {
+    partitionKey: {name: 'Pk', type: AttributeType.STRING},
+    billing: Billing.onDemand(),
+    monitoringFacade: new MonitoringFacade(stack, 'LongPrefix', {
+      alarmFactoryDefaults: {
+        actionsEnabled: true,
+        alarmNamePrefix: 'p'.repeat(prefixLength),
+      },
+    }),
+    globalSecondaryIndexes: [
+      {
+        indexName: 'Gs1',
+        partitionKey: {name: 'Gs1Pk', type: AttributeType.STRING},
+      },
+    ],
+  });
+  return stack;
+};
+
+test('Index alarm names fit CloudWatch under the longest alarm name prefix they can', () => {
+  const alarms = Template.fromStack(
+    tableWithAlarmNamePrefix(212),
+  ).findResources(ResourceType.CLOUDWATCH_ALARM);
+  const lengths = Object.values(alarms).map(
+    (alarm) => (alarm.Properties.AlarmName as string).length,
+  );
+  expect(lengths).toHaveLength(5);
+  expect(Math.max(...lengths)).toBe(255);
+});
+
+test('An alarm name prefix that leaves no room for an index alarm name is rejected', () => {
+  expect(() => tableWithAlarmNamePrefix(213)).toThrow(
+    /Shorten the alarmNamePrefix of the MonitoringFacade by at least 1 characters/,
+  );
 });
