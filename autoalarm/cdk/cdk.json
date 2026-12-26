@@ -1,5 +1,5 @@
 {
-  "app": "npx ts-node --prefer-ts-exts bin/auto-alarm.ts",
+  "app": "npx tsx bin/auto-alarm.ts",
   "watch": {
     "include": ["**"],
     "exclude": [
