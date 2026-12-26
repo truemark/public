@@ -190,6 +190,20 @@ test('Names with unresolved tokens get a metric name from the construct', () => 
   }
 });
 
+test('AND and OR need at least two statements', () => {
+  const us = {geoMatchStatement: {countryCodes: ['US']}};
+  const ca = {geoMatchStatement: {countryCodes: ['CA']}};
+  const rule = newBuilder().rule('A');
+  expect(() => rule.andStatement(us)).toThrow('at least two');
+  expect(() => rule.orStatement()).toThrow('at least two');
+  expect(rule.andStatement(us, ca).buildRule(0).statement).toEqual({
+    andStatement: {statements: [us, ca]},
+  });
+  expect(rule.orStatement(us, ca).buildRule(0).statement).toEqual({
+    orStatement: {statements: [us, ca]},
+  });
+});
+
 test('Creates the WebACL and logging', () => {
   const stack = HelperTest.stack();
   new WebAclBuilder(stack, 'Acl', 'REGIONAL')

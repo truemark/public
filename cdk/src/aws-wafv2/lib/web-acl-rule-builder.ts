@@ -252,6 +252,7 @@ export class WebAclRuleBuilder extends ExtendedConstruct {
   andStatement(
     ...statements: CfnWebACL.StatementProperty[]
   ): WebAclRuleBuilder {
+    this.requireNested('AND', statements);
     this._statement = {
       andStatement: {
         statements,
@@ -264,6 +265,7 @@ export class WebAclRuleBuilder extends ExtendedConstruct {
    * Combines multiple statements with OR logic.
    */
   orStatement(...statements: CfnWebACL.StatementProperty[]): WebAclRuleBuilder {
+    this.requireNested('OR', statements);
     this._statement = {
       orStatement: {
         statements,
@@ -308,6 +310,17 @@ export class WebAclRuleBuilder extends ExtendedConstruct {
       },
       ...this.resolveAction(this._statement),
     };
+  }
+
+  private requireNested(
+    operator: string,
+    statements: CfnWebACL.StatementProperty[],
+  ): void {
+    if (statements.length < 2) {
+      throw new Error(
+        `Rule "${this._name}" needs at least two statements to combine with ${operator}`,
+      );
+    }
   }
 
   private resolveAction(
