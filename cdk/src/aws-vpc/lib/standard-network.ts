@@ -528,15 +528,23 @@ export class StandardNetwork extends ExtendedConstruct {
             ipProtocol: ec2.IpProtocol.DUAL_STACK,
           }
         : {}),
+      // Tags are only forwarded for groups that were actually created;
+      // ExtendedVpc rejects tags naming a group that does not exist.
       subnetGroupTags: {
-        ...(props.publicSubnetTags && {public: props.publicSubnetTags}),
-        ...(props.privateSubnetTags && {private: props.privateSubnetTags}),
-        ...(props.intraSubnetTags && {intra: props.intraSubnetTags}),
-        ...(props.databaseSubnetTags && {database: props.databaseSubnetTags}),
-        ...(props.elasticacheSubnetTags && {
-          elasticache: props.elasticacheSubnetTags,
-        }),
-        ...(props.redshiftSubnetTags && {redshift: props.redshiftSubnetTags}),
+        ...(createPublic &&
+          props.publicSubnetTags && {public: props.publicSubnetTags}),
+        ...(createPrivate &&
+          props.privateSubnetTags && {private: props.privateSubnetTags}),
+        ...(createIntra &&
+          props.intraSubnetTags && {intra: props.intraSubnetTags}),
+        ...(createDatabase &&
+          props.databaseSubnetTags && {database: props.databaseSubnetTags}),
+        ...(createElasticache &&
+          props.elasticacheSubnetTags && {
+            elasticache: props.elasticacheSubnetTags,
+          }),
+        ...(createRedshift &&
+          props.redshiftSubnetTags && {redshift: props.redshiftSubnetTags}),
       },
       createS3Endpoint: props.createS3Endpoint ?? true,
       createDynamoDbEndpoint: props.createDynamoDbEndpoint ?? true,
