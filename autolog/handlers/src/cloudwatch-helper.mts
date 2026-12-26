@@ -17,8 +17,10 @@ export function parseLogGroupName(arn: string): string {
 }
 
 export interface LogGroupTags {
-  readonly dest: string;
+  readonly dest?: string;
   readonly disabled?: string;
+  readonly securitylake?: string;
+  readonly securitylakeclass?: string;
 }
 
 export async function getLogGroupTags(
@@ -29,28 +31,25 @@ export async function getLogGroupTags(
       resourceArn: arn,
     }),
   );
-  if (response.tags !== undefined) {
-    const disabled = response.tags['autolog:disabled'];
-    if (disabled?.toLowerCase() === 'true') {
-      const tags: LogGroupTags = {
-        dest: response.tags['autolog:dest'] || '',
-        disabled,
-      };
-      log.trace().unknown('tags', tags).str('arn', arn).msg('Retrieved tags');
-      return tags;
-    }
-    // Any other value of autolog:disabled is not an override. Without a
-    // destination we return null so the caller removes the subscription.
-    if (response.tags['autolog:dest'] !== undefined) {
-      const tags: LogGroupTags = {
-        dest: response.tags['autolog:dest'],
-        ...(disabled !== undefined ? {disabled} : {}),
-      };
-      log.trace().unknown('tags', tags).str('arn', arn).msg('Retrieved tags');
-      return tags;
-    }
+  const responseTags = response.tags;
+  if (responseTags === undefined) {
+    return null;
   }
-  return null;
+  const dest = responseTags['autolog:dest'];
+  const disabled = responseTags['autolog:disabled'];
+  const securitylake = responseTags['autolog:securitylake'];
+  const securitylakeclass = responseTags['autolog:securitylakeclass'];
+  if (
+    dest === undefined &&
+    disabled === undefined &&
+    securitylake === undefined &&
+    securitylakeclass === undefined
+  ) {
+    return null;
+  }
+  const tags: LogGroupTags = {dest, disabled, securitylake, securitylakeclass};
+  log.trace().unknown('tags', tags).str('arn', arn).msg('Retrieved tags');
+  return tags;
 }
 
 export interface GetSubscriptionFilterProps {
@@ -93,8 +92,31 @@ export async function getSubscriptionFilter(
   }
 }
 
+const MAX_CONFLICT_ATTEMPTS = 6;
+
+// CloudWatch Logs aborts concurrent filter changes to one log group, and the
+// SDK does not retry that error. The jitter separates the callers, which would
+// otherwise collide again.
+async function retryOnConflict<T>(update: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await update();
+    } catch (e) {
+      if (
+        (e as Error).name !== 'OperationAbortedException' ||
+        attempt === MAX_CONFLICT_ATTEMPTS
+      ) {
+        throw e;
+      }
+      const delay = 200 * 2 ** (attempt - 1) * (0.5 + Math.random());
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
 export interface CreateSubscriptionFilterProps {
   readonly logGroupName: string;
+  readonly filterName: string;
   readonly deliveryStreamArn: string;
   readonly roleArn: string;
 }
@@ -104,14 +126,14 @@ export async function createOrUpdateSubscriptionFilter(
 ): Promise<string> {
   const command = new PutSubscriptionFilterCommand({
     logGroupName: props.logGroupName,
-    filterName: 'AutoLog',
+    filterName: props.filterName,
     filterPattern: '',
     // filterPattern: '{$.all = *}',
     destinationArn: props.deliveryStreamArn,
     roleArn: props.roleArn,
     distribution: 'ByLogStream',
   });
-  const response = await client.send(command);
+  const response = await retryOnConflict(() => client.send(command));
   log.trace().unknown('response', response).msg('Created subscription filter');
   return command.input.filterName!;
 }
@@ -128,7 +150,7 @@ export async function deleteSubscriptionFilter(
     logGroupName: props.logGroupName,
     filterName: props.filterName,
   });
-  const response = await client.send(command);
+  const response = await retryOnConflict(() => client.send(command));
   log.trace().unknown('response', response).msg('Deleted subscription filter');
 }
 
