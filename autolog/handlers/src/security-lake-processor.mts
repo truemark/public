@@ -11,6 +11,7 @@ import {
   type CloudWatchLogEvent,
   type CloudWatchLogsEnvelope,
   isCloudWatchLogsEnvelope,
+  isControlMessage,
   unwrapLogEvents,
 } from './cloudwatch-log-envelope.mjs';
 import {mapToOcsf, type OcsfMapperContext} from './ocsf/ocsf-mapper.mjs';
@@ -92,12 +93,12 @@ export const handler = async (
       const envelope: unknown = JSON.parse(
         gunzipSync(Buffer.from(data, 'base64')).toString('utf8'),
       );
-      if (!isCloudWatchLogsEnvelope(envelope)) {
-        throw new Error('Record is not a CloudWatch Logs envelope');
-      }
-      if (envelope.messageType === 'CONTROL_MESSAGE') {
+      if (isControlMessage(envelope)) {
         records.push({recordId, result: 'Dropped', data});
         continue;
+      }
+      if (!isCloudWatchLogsEnvelope(envelope)) {
+        throw new Error('Record is not a CloudWatch Logs envelope');
       }
 
       const lines = unwrapLogEvents(envelope, event.region).map((logEvent) =>

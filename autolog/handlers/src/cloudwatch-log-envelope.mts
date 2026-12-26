@@ -19,18 +19,36 @@ export interface UnwrappedLogEvent extends CloudWatchLogEvent {
   readonly logGroupArn: string;
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isLogEvent(value: unknown): value is CloudWatchLogEvent {
+  return (
+    isObject(value) &&
+    typeof value.id === 'string' &&
+    Number.isFinite(value.timestamp) &&
+    typeof value.message === 'string'
+  );
+}
+
+// CloudWatch Logs sends these to check that the destination is reachable. They
+// carry no log data, so only the type is checked.
+export function isControlMessage(parsed: unknown): boolean {
+  return isObject(parsed) && parsed.messageType === 'CONTROL_MESSAGE';
+}
+
 export function isCloudWatchLogsEnvelope(
   parsed: unknown,
 ): parsed is CloudWatchLogsEnvelope {
-  // JSON.parse('null') and JSON.parse('42') both succeed, so this can't
-  // assume parsed is an object before checking its shape.
-  if (typeof parsed !== 'object' || parsed === null) {
-    return false;
-  }
-  const candidate = parsed as Partial<CloudWatchLogsEnvelope>;
   return (
-    typeof candidate.messageType === 'string' &&
-    Array.isArray(candidate.logEvents)
+    isObject(parsed) &&
+    parsed.messageType === 'DATA_MESSAGE' &&
+    typeof parsed.owner === 'string' &&
+    typeof parsed.logGroup === 'string' &&
+    typeof parsed.logStream === 'string' &&
+    Array.isArray(parsed.logEvents) &&
+    parsed.logEvents.every(isLogEvent)
   );
 }
 

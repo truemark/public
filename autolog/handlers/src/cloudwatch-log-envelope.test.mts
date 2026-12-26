@@ -5,13 +5,28 @@ import {
 } from './cloudwatch-log-envelope.mjs';
 
 describe('isCloudWatchLogsEnvelope', () => {
+  const valid = {
+    messageType: 'DATA_MESSAGE',
+    owner: '123456789012',
+    logGroup: '/aws/lambda/my-app',
+    logStream: 'stream-1',
+    subscriptionFilters: ['AutoLogSecurityLake'],
+    logEvents: [{id: '1', timestamp: 1700000000000, message: 'hello'}],
+  };
+
   test('recognizes a real envelope', () => {
-    expect(
-      isCloudWatchLogsEnvelope({
-        messageType: 'DATA_MESSAGE',
-        logEvents: [],
-      }),
-    ).toBe(true);
+    expect(isCloudWatchLogsEnvelope(valid)).toBe(true);
+  });
+
+  test.each([
+    ['owner', {...valid, owner: undefined}],
+    ['logGroup', {...valid, logGroup: undefined}],
+    ['logStream', {...valid, logStream: undefined}],
+    ['event timestamp', {...valid, logEvents: [{id: '1', message: 'hello'}]}],
+    ['event message', {...valid, logEvents: [{id: '1', timestamp: 1}]}],
+    ['event', {...valid, logEvents: [null]}],
+  ])('rejects an envelope with no valid %s', (_, payload) => {
+    expect(isCloudWatchLogsEnvelope(payload)).toBe(false);
   });
 
   test('rejects a payload with no logEvents array', () => {
