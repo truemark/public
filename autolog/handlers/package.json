@@ -1,6 +1,6 @@
 {
   "name": "autolog-handlers",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "private": true,
   "description": "Lambda handlers for AutoLog.",
   "homepage": "https://github.com/truemark/public/tree/main/autolog",

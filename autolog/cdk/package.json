@@ -1,6 +1,6 @@
 {
   "name": "autolog-cdk",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "private": true,
   "description": "AWS CDK app that deploys AutoLog, tag-driven CloudWatch log shipping automation.",
   "homepage": "https://github.com/truemark/public/tree/main/autolog",
