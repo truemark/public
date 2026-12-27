@@ -153,6 +153,10 @@ export class QueueAlarms extends AlarmsBase<
           'deadLetterQueueMaxSize',
           'maxMessageCount',
           0,
+          undefined,
+          // SQS stops publishing metrics for idle queues; without this an emptied
+          // queue goes to INSUFFICIENT_DATA instead of OK.
+          TreatMissingData.NOT_BREACHING,
         ),
         addDeadLetterQueueMaxMessageAgeAlarm: this.toRecord(
           'deadLetterQueueMaxAgeInSeconds',
