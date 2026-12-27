@@ -1,6 +1,6 @@
 {
   "name": "database-collector-collector",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Java Lambda function that connects to databases over JDBC and emits metrics for Database Collector. This package.json only wires the Gradle build into the pnpm workspace.",
   "homepage": "https://github.com/truemark/public/tree/main/database-collector",
