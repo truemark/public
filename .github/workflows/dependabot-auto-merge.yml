@@ -37,7 +37,8 @@ jobs:
           (inputs.max-version-update == 'major') ||
           (inputs.max-version-update == 'minor' && steps.metadata.outputs['update-type'] != 'version-update:semver-major') ||
           (inputs.max-version-update == 'patch' && steps.metadata.outputs['update-type'] == 'version-update:semver-patch')
-        run: gh pr merge --squash --admin "$PR_URL"
+        run: gh pr merge --squash --admin --match-head-commit "$HEAD_SHA" "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
