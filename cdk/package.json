@@ -42,8 +42,17 @@
       "aws-patterns-domain-redirect": [
         "./dist/aws-patterns-domain-redirect/index.d.ts"
       ],
+      "aws-patterns-graph": [
+        "./dist/aws-patterns-graph/index.d.ts"
+      ],
       "aws-patterns-qwik": [
         "./dist/aws-patterns-qwik/index.d.ts"
+      ],
+      "aws-patterns-spa": [
+        "./dist/aws-patterns-spa/index.d.ts"
+      ],
+      "aws-patterns-upload": [
+        "./dist/aws-patterns-upload/index.d.ts"
       ],
       "aws-patterns-website": [
         "./dist/aws-patterns-website/index.d.ts"
@@ -197,9 +206,21 @@
       "types": "./dist/aws-patterns-domain-redirect/index.d.ts",
       "default": "./dist/aws-patterns-domain-redirect/index.js"
     },
+    "./aws-patterns-graph": {
+      "types": "./dist/aws-patterns-graph/index.d.ts",
+      "default": "./dist/aws-patterns-graph/index.js"
+    },
     "./aws-patterns-qwik": {
       "types": "./dist/aws-patterns-qwik/index.d.ts",
       "default": "./dist/aws-patterns-qwik/index.js"
+    },
+    "./aws-patterns-spa": {
+      "types": "./dist/aws-patterns-spa/index.d.ts",
+      "default": "./dist/aws-patterns-spa/index.js"
+    },
+    "./aws-patterns-upload": {
+      "types": "./dist/aws-patterns-upload/index.d.ts",
+      "default": "./dist/aws-patterns-upload/index.js"
     },
     "./aws-patterns-website": {
       "types": "./dist/aws-patterns-website/index.d.ts",
