@@ -4,7 +4,7 @@ import {
   ExtendedConstruct,
   type ExtendedConstructProps,
   StandardTags,
-} from '../../aws-cdk/index';
+} from '../../aws-cdk';
 import {LibStandardTags} from '../../truemark';
 
 /**
@@ -695,7 +695,7 @@ export class NetworkParameters extends ExtendedConstruct {
             stringListValue: props.publicSubnetIds,
           },
         );
-        this.publicSubnetIds = props.privateSubnetIds;
+        this.publicSubnetIds = props.publicSubnetIds;
       }
       if (props.privateSubnetIds) {
         this.privateSubnetsParameter = new StringListParameter(

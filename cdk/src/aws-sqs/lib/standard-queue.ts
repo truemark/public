@@ -4,7 +4,11 @@ import {
   type ResourceEnvironment,
   Stack,
 } from 'aws-cdk-lib';
-import type {Metric, MetricOptions} from 'aws-cdk-lib/aws-cloudwatch';
+import type {
+  MathExpression,
+  Metric,
+  MetricOptions,
+} from 'aws-cdk-lib/aws-cloudwatch';
 import type {
   AddToResourcePolicyResult,
   Grant,
@@ -152,6 +156,13 @@ export interface StandardQueueProps
    *  @default Duration.seconds(20)
    */
   readonly receiveMessageWaitTime?: Duration;
+
+  /**
+   * Enforce encryption of data in transit on the queue and its dead letter queue.
+   *
+   * @default - not enforced on the queue; enforced on the dead letter queue
+   */
+  readonly enforceSSL?: boolean;
 }
 
 export class StandardQueue extends ExtendedConstruct implements IQueue {
@@ -199,6 +210,7 @@ export class StandardQueue extends ExtendedConstruct implements IQueue {
               retentionPeriod:
                 props?.deadLetterQueueRetentionPeriod ?? Duration.days(14),
               fifo: props?.fifo,
+              enforceSSL: props?.enforceSSL,
             }),
             maxReceiveCount,
           };
@@ -267,6 +279,12 @@ export class StandardQueue extends ExtendedConstruct implements IQueue {
 
   metricApproximateNumberOfMessagesNotVisible(props?: MetricOptions): Metric {
     return this.queue.metricApproximateNumberOfMessagesNotVisible(props);
+  }
+
+  metricApproximateNumberOfMessagesOutstanding(
+    props?: MetricOptions,
+  ): MathExpression {
+    return this.queue.metricApproximateNumberOfMessagesOutstanding(props);
   }
 
   metricApproximateNumberOfMessagesVisible(props?: MetricOptions): Metric {
