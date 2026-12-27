@@ -56,7 +56,7 @@ catalog:
   "aws-cdk": "^2.1145.0"
   "aws-cdk-lib": "^2.272.0"
   "aws4": "^1.13.2"
-  "cdk-monitoring-constructs": "10.3.1"
+  "cdk-monitoring-constructs": "11.0.0"
   "constructs": "^10.8.1"
   "cron-parser": "^5.11.0"
   "esbuild": "^0.28.1"

@@ -118,8 +118,8 @@ catalogs:
       specifier: ^1.13.2
       version: 1.13.2
     cdk-monitoring-constructs:
-      specifier: 10.3.1
-      version: 10.3.1
+      specifier: 11.0.0
+      version: 11.0.0
     constructs:
       specifier: ^10.8.1
       version: 10.8.1
@@ -181,7 +181,7 @@ importers:
         version: 2.276.0(constructs@10.8.1)
       cdk-monitoring-constructs:
         specifier: 'catalog:'
-        version: 10.3.1(aws-cdk-lib@2.276.0(constructs@10.8.1))(constructs@10.8.1)
+        version: 11.0.0(aws-cdk-lib@2.276.0(constructs@10.8.1))(constructs@10.8.1)
       constructs:
         specifier: 'catalog:'
         version: 10.8.1
@@ -684,7 +684,7 @@ importers:
         version: 2.276.0(constructs@10.8.1)
       cdk-monitoring-constructs:
         specifier: 'catalog:'
-        version: 10.3.1(aws-cdk-lib@2.276.0(constructs@10.8.1))(constructs@10.8.1)
+        version: 11.0.0(aws-cdk-lib@2.276.0(constructs@10.8.1))(constructs@10.8.1)
       constructs:
         specifier: 'catalog:'
         version: 10.8.1
@@ -717,7 +717,7 @@ importers:
         version: 2.276.0(constructs@10.8.1)
       cdk-monitoring-constructs:
         specifier: 'catalog:'
-        version: 10.3.1(aws-cdk-lib@2.276.0(constructs@10.8.1))(constructs@10.8.1)
+        version: 11.0.0(aws-cdk-lib@2.276.0(constructs@10.8.1))(constructs@10.8.1)
       constructs:
         specifier: 'catalog:'
         version: 10.8.1
@@ -1953,11 +1953,11 @@ packages:
     resolution: {integrity: sha512-mzDSXIPaFwVDvZAHqZ9VlbyF4yyXRuX6IvB06WvPYkqJVO24kX1PPhv9bfpKNFZyxYFmmgo03HUiD8iklmJYRQ==}
     engines: {node: '>= 0.8.0'}
 
-  cdk-monitoring-constructs@10.3.1:
-    resolution: {integrity: sha512-Z1elRoKZ9gGfKM6gfNuciKO8D3BaIRsRSwdMZKX5CmeGGAvdaWQ2YquLeJKI0dqjeiNvlAKzDXf14knRvZ769Q==}
+  cdk-monitoring-constructs@11.0.0:
+    resolution: {integrity: sha512-FSMXAKwVlqPoWINSTb6xjXVGGFgM8do+ePNJFRRFG9ZQNfaPGAsn/K1jkfK/PUxs49So4oAA6F2ehdOno4oOrA==}
     peerDependencies:
-      aws-cdk-lib: ^2.160.0
-      constructs: ^10.0.5
+      aws-cdk-lib: ^2.260.0
+      constructs: ^10.5.1
 
   chai@6.3.0:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
@@ -4231,7 +4231,7 @@ snapshots:
 
   case@1.6.3: {}
 
-  cdk-monitoring-constructs@10.3.1(aws-cdk-lib@2.276.0(constructs@10.8.1))(constructs@10.8.1):
+  cdk-monitoring-constructs@11.0.0(aws-cdk-lib@2.276.0(constructs@10.8.1))(constructs@10.8.1):
     dependencies:
       aws-cdk-lib: 2.276.0(constructs@10.8.1)
       constructs: 10.8.1
