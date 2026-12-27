@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.testcontainers.containers.ContainerFetchException;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -70,9 +71,42 @@ class BuiltInQueriesIT {
     }
   }
 
+  /**
+   * The mirror rejects pulls at times, for longer than Testcontainers keeps retrying. Giving up on
+   * it takes minutes, so after the first failure the other mirrored images come from Docker Hub
+   * too.
+   */
+  private static class DatabaseContainer extends GenericContainer<DatabaseContainer> {
+    private static boolean mirrorFailed;
+
+    private final String image;
+    private final boolean mirrored;
+
+    DatabaseContainer(String image) {
+      super(DockerImageName.parse(image.contains("/") ? image : MIRROR + image));
+      this.image = image;
+      this.mirrored = !image.contains("/");
+    }
+
+    @Override
+    public void start() {
+      if (mirrored && !mirrorFailed) {
+        try {
+          super.start();
+          return;
+        } catch (ContainerFetchException e) {
+          mirrorFailed = true;
+        }
+      }
+      if (mirrored) {
+        setDockerImageName(image);
+      }
+      super.start();
+    }
+  }
+
   private static GenericContainer<?> container(String image, int port, String readyLog) {
-    String name = image.contains("/") ? image : MIRROR + image;
-    return new GenericContainer<>(DockerImageName.parse(name))
+    return new DatabaseContainer(image)
         .withExposedPorts(port)
         .waitingFor(Wait.forLogMessage(readyLog, 1));
   }
