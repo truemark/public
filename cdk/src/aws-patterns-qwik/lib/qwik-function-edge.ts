@@ -43,7 +43,11 @@ export interface QwikFunctionEdgeDomainName {
 export interface QwikFunctionEdgeApiBehavior {
   /** CloudFront path pattern. */
   readonly path: string;
-  /** Headers to forward to the application and add to the cache key. */
+  /**
+   * Headers to forward to the application and add to the cache key. There is
+   * room for two. Include X-Qrl if the route has pages, because `server$` calls
+   * need it; it is left out to keep both free for routes such as webhooks.
+   */
   readonly headers: string[];
 }
 
