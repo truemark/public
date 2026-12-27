@@ -87,7 +87,8 @@ export interface QwikFunctionEdgeProps {
    */
   readonly originContentPrefix: string;
   /**
-   * Domain names to serve. Each also gets a `www` name that redirects to it.
+   * Domain names to serve. Each also gets a `www` name whose pages redirect to
+   * it. Static content is served on both, to spare it the edge function.
    */
   readonly domainNames: QwikFunctionEdgeDomainName[];
   /**

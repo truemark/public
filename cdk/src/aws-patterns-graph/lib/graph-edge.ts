@@ -185,18 +185,21 @@ export class GraphEdge extends Construct {
       )
       .responseHeadersPolicy(responseHeadersPolicy)
       .edgeLambdas(edgeLambdas);
+    // CDK rejects a second origin with the same id, so paths share theirs.
+    const origins = new Map([[props.originPrefix, appOrigin]]);
     for (const extra of props.extraBehaviors ?? []) {
+      const origin =
+        origins.get(extra.originPrefix) ??
+        new HttpOrigin(`${extra.originPrefix}.${props.originZone}`, {
+          originId: extra.originPrefix,
+          protocolPolicy: OriginProtocolPolicy.HTTPS_ONLY,
+          originSslProtocols: [OriginSslPolicy.TLS_V1_2],
+          readTimeout: Duration.seconds(59),
+          keepaliveTimeout: Duration.seconds(60),
+        });
+      origins.set(extra.originPrefix, origin);
       builder = builder
-        .behavior(
-          new HttpOrigin(`${extra.originPrefix}.${props.originZone}`, {
-            originId: extra.originPrefix,
-            protocolPolicy: OriginProtocolPolicy.HTTPS_ONLY,
-            originSslProtocols: [OriginSslPolicy.TLS_V1_2],
-            readTimeout: Duration.seconds(59),
-            keepaliveTimeout: Duration.seconds(60),
-          }),
-          extra.path,
-        )
+        .behavior(origin, extra.path)
         .apiDefaults(cacheKeyHeaders(extra.additionalHeaders))
         .responseHeadersPolicy(responseHeadersPolicy)
         .edgeLambdas(edgeLambdas);

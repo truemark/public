@@ -83,3 +83,20 @@ test('GraphEdge caches per Origin and lists each header once', () => {
     expect(new Set(headers).size).toBe(headers.length);
   }
 });
+
+test('GraphEdge serves several paths from one origin', () => {
+  edgeTemplate({
+    extraBehaviors: [
+      {path: 'webhook/a', originPrefix: 'webhook-origin'},
+      {path: 'webhook/b', originPrefix: 'webhook-origin'},
+      {path: 'health', originPrefix: 'graph-origin'},
+    ],
+  }).hasResourceProperties('AWS::CloudFront::Distribution', {
+    DistributionConfig: {
+      Origins: [
+        Match.objectLike({Id: 'graph-origin'}),
+        Match.objectLike({Id: 'webhook-origin'}),
+      ],
+    },
+  });
+});
