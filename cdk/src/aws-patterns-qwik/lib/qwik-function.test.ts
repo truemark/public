@@ -71,6 +71,8 @@ function viewerRequest(template: Template, request: object) {
   const [fn] = Object.values(
     template.findResources('AWS::CloudFront::Function'),
   );
+  // Node runs this, but the CloudFront runtime has no for...of.
+  expect(fn.Properties.FunctionCode).not.toMatch(/for \([^;)]* of /);
   return runInNewContext(
     `${fn.Properties.FunctionCode}; handler({request: request})`,
     {request},

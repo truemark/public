@@ -1,6 +1,7 @@
 import {Function, FunctionCode} from 'aws-cdk-lib/aws-cloudfront';
 import type {Construct} from 'constructs';
 import type {DomainName} from '../../aws-route53/index';
+import {SEARCH_FUNCTION} from './search-function';
 
 export type TrailingSlashBehavior =
   | 'None'
@@ -93,17 +94,7 @@ export class RedirectFunction extends Function {
     }
     super(scope, id, {
       code: FunctionCode.fromInline(
-        `
-function search(querystring) {
-  var params = [];
-  for (var name in querystring) {
-    var values = querystring[name].multiValue || [querystring[name]];
-    for (var i = 0; i < values.length; i++) {
-      params.push(name + "=" + values[i].value);
-    }
-  }
-  return params.length ? "?" + params.join("&") : "";
-}
+        `${SEARCH_FUNCTION}
 function handler(event) {
   var host = event.request.headers.host.value;
   var uri = event.request.uri;

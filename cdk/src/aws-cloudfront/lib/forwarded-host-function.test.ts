@@ -13,6 +13,8 @@ function run(host: string, props?: ForwardedHostFunctionProps) {
   const [fn] = Object.values(
     Template.fromStack(stack).findResources('AWS::CloudFront::Function'),
   );
+  // Node runs this, but the CloudFront runtime has no for...of.
+  expect(fn.Properties.FunctionCode).not.toMatch(/for \([^;)]* of /);
   const request = {
     uri: '/auth/callback',
     headers: {host: {value: host}},

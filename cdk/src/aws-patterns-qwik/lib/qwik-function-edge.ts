@@ -25,6 +25,7 @@ import {
   type RobotsBehavior,
   StandardSecurityHeadersPolicy,
 } from '../../aws-cloudfront/index';
+import {SEARCH_FUNCTION} from '../../aws-cloudfront/lib/search-function';
 import {DomainName} from '../../aws-route53/index';
 
 /**
@@ -214,27 +215,18 @@ export class QwikFunctionEdge extends Construct {
       this,
       'HeaderProcessingFunction',
       {
-        code: FunctionCode.fromInline(`
+        code: FunctionCode.fromInline(`${SEARCH_FUNCTION}
 function handler(event) {
   const request = event.request;
   const headers = request.headers;
   const host = headers.host ? headers.host.value : undefined;
 
   if (host && host.startsWith('www.')) {
-    const params = [];
-    const querystring = request.querystring || {};
-    for (const key of Object.keys(querystring)) {
-      const param = querystring[key];
-      for (const entry of param.multiValue || [param]) {
-        params.push(\`\${key}=\${entry.value}\`);
-      }
-    }
-    const search = params.length ? \`?\${params.join('&')}\` : '';
     return {
       statusCode: 301,
       statusDescription: 'Moved Permanently',
       headers: {
-        location: { value: \`https://\${host.slice(4)}\${request.uri}\${search}\` }
+        location: { value: \`https://\${host.slice(4)}\${request.uri}\${search(request.querystring)}\` }
       }
     };
   }

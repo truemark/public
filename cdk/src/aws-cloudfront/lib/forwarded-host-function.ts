@@ -4,6 +4,7 @@ import {
   FunctionRuntime,
 } from 'aws-cdk-lib/aws-cloudfront';
 import {Construct} from 'constructs';
+import {SEARCH_FUNCTION} from './search-function';
 
 /**
  * Properties for ForwardedHostFunction.
@@ -37,19 +38,11 @@ export class ForwardedHostFunction extends Construct {
     const wwwRedirect = props?.redirectWww
       ? `
   if (host && host.value.startsWith('www.')) {
-    var params = [];
-    for (var name in request.querystring) {
-      var param = request.querystring[name];
-      for (var entry of param.multiValue || [param]) {
-        params.push(name + '=' + entry.value);
-      }
-    }
-    var search = params.length ? '?' + params.join('&') : '';
     return {
       statusCode: 301,
       statusDescription: 'Moved Permanently',
       headers: {
-        location: { value: 'https://' + host.value.slice(4) + request.uri + search }
+        location: { value: 'https://' + host.value.slice(4) + request.uri + search(request.querystring) }
       }
     };
   }`
@@ -58,7 +51,7 @@ export class ForwardedHostFunction extends Construct {
     this.function = new CloudFrontFunction(this, 'Function', {
       runtime: FunctionRuntime.JS_2_0,
       comment: 'Sets x-forwarded-host from the viewer Host header',
-      code: FunctionCode.fromInline(`
+      code: FunctionCode.fromInline(`${SEARCH_FUNCTION}
 function handler(event) {
   var request = event.request;
   var host = request.headers.host;${wwwRedirect}
