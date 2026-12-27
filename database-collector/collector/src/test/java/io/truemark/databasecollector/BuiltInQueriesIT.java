@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -167,6 +168,12 @@ class BuiltInQueriesIT {
   private static final Map<Engine, Integer> SESSION_STATES =
       Map.of(Engine.POSTGRESQL, 5, Engine.MYSQL, 2, Engine.ORACLE, 3, Engine.SQLSERVER, 4);
 
+  /**
+   * Databases whose container did not start. A failed image pull takes minutes to time out, so it
+   * is not repeated for every test.
+   */
+  private static final Map<String, RuntimeException> START_FAILURES = new HashMap<>();
+
   static Stream<Database> databases() {
     return DATABASES.stream();
   }
@@ -178,7 +185,16 @@ class BuiltInQueriesIT {
 
   private static Connection connect(Database database) throws SQLException {
     if (!database.container().isRunning()) {
-      database.container().start();
+      RuntimeException failure = START_FAILURES.get(database.name());
+      if (failure != null) {
+        throw failure;
+      }
+      try {
+        database.container().start();
+      } catch (RuntimeException e) {
+        START_FAILURES.put(database.name(), e);
+        throw e;
+      }
       try (Connection connection = connectAsAdmin(database);
           Statement statement = connection.createStatement()) {
         for (String sql : database.setup()) {

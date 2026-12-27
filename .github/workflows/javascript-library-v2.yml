@@ -103,7 +103,7 @@ jobs:
       # would fail the step.
       - name: "Setup Java"
         if: hashFiles('**/gradlew') != ''
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
@@ -221,9 +221,11 @@ jobs:
         if: github.event_name != 'pull_request' || env.PNPM_RECURSIVE != '-r' || env.WORKSPACE_CHANGED == 'true'
         run: pnpm ${{ env.PNPM_RECURSIVE }} build
       - name: "Test (affected)"
+        timeout-minutes: 15
         if: github.event_name == 'pull_request' && env.PNPM_RECURSIVE == '-r' && env.WORKSPACE_CHANGED != 'true'
         run: pnpm --if-present --filter "...[origin/${{ github.base_ref }}]" test
       - name: "Test (full)"
+        timeout-minutes: 15
         if: github.event_name != 'pull_request' || env.PNPM_RECURSIVE != '-r' || env.WORKSPACE_CHANGED == 'true'
         run: pnpm ${{ env.PNPM_RECURSIVE }} test
       #------------------------------------------------------------------------
