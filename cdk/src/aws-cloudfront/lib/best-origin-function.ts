@@ -1,3 +1,4 @@
+import {RemovalPolicy} from 'aws-cdk-lib';
 import {
   Code,
   Function as LambdaFunction,
@@ -90,6 +91,9 @@ export class BestOriginFunction extends LambdaFunction {
       handler: 'index.handler',
       runtime: Runtime.NODEJS_24_X,
       memorySize: 128,
+      // Lambda refuses to delete a version while CloudFront holds replicas of it,
+      // which it still does when CloudFormation cleans up after an update.
+      currentVersionOptions: {removalPolicy: RemovalPolicy.RETAIN},
     });
   }
 }

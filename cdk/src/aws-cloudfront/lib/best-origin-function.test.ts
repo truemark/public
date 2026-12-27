@@ -52,3 +52,15 @@ test('answers 500 when the origin does not resolve', async () => {
   const handle = handler((_host, cb) => cb(new Error('ENOTFOUND')));
   expect((await handle(event())).status).toBe('500');
 });
+
+test('retains versions, which CloudFront may still hold replicas of', () => {
+  const stack = HelperTest.stack();
+  // Reading currentVersion is what creates the version.
+  expect(
+    new BestOriginFunction(stack, 'BestOrigin').currentVersion,
+  ).toBeDefined();
+  Template.fromStack(stack).hasResource('AWS::Lambda::Version', {
+    DeletionPolicy: 'Retain',
+    UpdateReplacePolicy: 'Retain',
+  });
+});
