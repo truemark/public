@@ -22,12 +22,6 @@ export interface ConfigRecorderProps {
   readonly roleArn: string;
 
   /**
-   * Whether to record all supported resource types.
-   * @default true
-   */
-  readonly recordAllSupported?: boolean;
-
-  /**
    * Whether to include global resource types.
    * @default true
    */
@@ -35,10 +29,11 @@ export interface ConfigRecorderProps {
 }
 
 /**
- * AWS Config Configuration Recorder.
+ * Records configuration changes for all resource types AWS Config supports.
  *
- * This construct creates an AWS Config configuration recorder that records
- * configuration changes for AWS resources.
+ * Deploy it in the same stack as a DeliveryChannel and do not add a dependency
+ * between the two: CloudFormation starts the recorder only once the channel
+ * exists, and the channel needs the recorder to exist.
  */
 export class ConfigRecorder extends Construct {
   /**
@@ -54,22 +49,13 @@ export class ConfigRecorder extends Construct {
   constructor(scope: Construct, id: string, props: ConfigRecorderProps) {
     super(scope, id);
 
-    // Validate recordAllSupported configuration
-    if (props.recordAllSupported === false) {
-      throw new Error(
-        'When recordAllSupported is false, you must specify which resource types to record. ' +
-          'This is not yet supported by this construct. Please use recordAllSupported: true ' +
-          'or use CfnConfigurationRecorder directly with custom recordingGroup configuration.',
-      );
-    }
-
     this.recorderName = props.recorderName ?? 'default';
 
     this.recorder = new CfnConfigurationRecorder(this, 'Resource', {
       name: this.recorderName,
       roleArn: props.roleArn,
       recordingGroup: {
-        allSupported: props.recordAllSupported ?? true,
+        allSupported: true,
         includeGlobalResourceTypes: props.includeGlobalResourceTypes ?? true,
       },
     });

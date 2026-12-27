@@ -105,7 +105,8 @@
     "url": "https://github.com/truemark/public.git"
   },
   "files": [
-    "dist"
+    "dist",
+    "resources/conformance-packs"
   ],
   "scripts": {
     "build": "tsc",
