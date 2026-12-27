@@ -1,7 +1,7 @@
 {
   "name": "truemark-cdk-lib-extra",
   "description": "TypeScript and JavaScript only AWS CDK constructs created by TrueMark that cannot be offered through jsii",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "author": "TrueMark Technologies, Inc.",
