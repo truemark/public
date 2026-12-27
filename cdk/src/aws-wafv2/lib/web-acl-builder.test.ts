@@ -11,7 +11,7 @@ function newBuilder(): WebAclBuilder {
 }
 
 function rulesOf(builder: WebAclBuilder): CfnWebACL.RuleProperty[] {
-  return builder.build().rules as CfnWebACL.RuleProperty[];
+  return builder.buildWebAclProps().rules as CfnWebACL.RuleProperty[];
 }
 
 function priorities(builder: WebAclBuilder): Record<string, number> {
@@ -87,10 +87,10 @@ test('Duplicate priorities and names are rejected', () => {
   const samePriority = newBuilder();
   samePriority.rule('A').priority(1).geoMatchRule(['US']);
   samePriority.rule('B').priority(1).geoMatchRule(['CA']);
-  expect(() => samePriority.build()).toThrow('priority 1');
+  expect(() => samePriority.buildWebAclProps()).toThrow('priority 1');
 
   const sameName = newBuilder().withBaselineRules().addCommonRuleSet();
-  expect(() => sameName.build()).toThrow(
+  expect(() => sameName.buildWebAclProps()).toThrow(
     'named "AWS-AWSManagedRulesCommonRuleSet"',
   );
 });
@@ -113,7 +113,7 @@ test('Mode applies to groups added before and after it is set', () => {
 
 test('build() does not freeze later changes', () => {
   const builder = newBuilder().addCommonRuleSet();
-  expect(builder.build()).toEqual(builder.build());
+  expect(builder.buildWebAclProps()).toEqual(builder.buildWebAclProps());
   builder.managedRuleGroupsMode('active').addPhpRuleSet();
   expect(rulesOf(builder).map((r) => r.overrideAction)).toEqual([
     {none: {}},
@@ -148,11 +148,11 @@ test('Actions must match the statement type', () => {
     .rule('A')
     .awsManagedRuleGroup('AWSManagedRulesPHPRuleSet')
     .blockAction();
-  expect(() => group.build()).toThrow('must use overrideAction');
+  expect(() => group.buildWebAclProps()).toThrow('must use overrideAction');
 
   const plain = newBuilder();
   plain.rule('A').geoMatchRule(['US']).overrideNone();
-  expect(() => plain.build()).toThrow('must use action');
+  expect(() => plain.buildWebAclProps()).toThrow('must use action');
 
   const undefinedKey = newBuilder();
   undefinedKey
@@ -172,7 +172,7 @@ test('Default metric names are bounded, distinct and not reserved', () => {
     .addGeoBlockRule(['CA'], `${'A'.repeat(127)}2`);
   builder.rule('All').geoMatchRule(['US']);
   builder.rule('Default_Action').geoMatchRule(['US']);
-  const metrics = [builder.build(), ...rulesOf(builder)].map(
+  const metrics = [builder.buildWebAclProps(), ...rulesOf(builder)].map(
     (r) =>
       (r.visibilityConfig as CfnWebACL.VisibilityConfigProperty).metricName,
   );
@@ -190,7 +190,7 @@ test('Names with unresolved tokens get a metric name from the construct', () => 
     .name(`${'A'.repeat(110)}${env}`)
     .addGeoBlockRule(['US'], `Geo-${env}`)
     .addGeoBlockRule(['CA'], `Other-${env}`);
-  const metrics = [builder.build(), ...rulesOf(builder)].map(
+  const metrics = [builder.buildWebAclProps(), ...rulesOf(builder)].map(
     (r) =>
       (r.visibilityConfig as CfnWebACL.VisibilityConfigProperty).metricName,
   );

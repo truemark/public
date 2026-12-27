@@ -133,11 +133,15 @@ export class GraphEdge extends Construct {
 
     // The primary domains stay first so they remain the certificate's common
     // name; the additional domains are appended as subject alternative names.
-    const certificate = DomainName.createCertificate(this, 'Certificate', [
-      ...domainNames,
-      ...additionalDomainNames,
-      ...DomainName.fromProps(props.additionalCertificateDomains),
-    ]);
+    const certificate = DomainName.createCertificateForDomains(
+      this,
+      'Certificate',
+      [
+        ...domainNames,
+        ...additionalDomainNames,
+        ...DomainName.fromProps(props.additionalCertificateDomains),
+      ],
+    );
 
     const bestOriginFunction = new BestOriginFunction(
       this,

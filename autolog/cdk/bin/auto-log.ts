@@ -13,7 +13,7 @@ const app = new ExtendedApp({
   },
 });
 
-if (!isSupportedRegion(app.region)) {
+if (app.region === undefined || !isSupportedRegion(app.region)) {
   console.error(`Region ${app.region} is not supported`);
   console.error(
     `Supported regions are:\n  ${Object.keys(SupportedRegions).join('\n  ')}`,

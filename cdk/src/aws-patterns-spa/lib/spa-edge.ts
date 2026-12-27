@@ -122,7 +122,7 @@ export class SpaEdge extends Construct {
     });
     domainNames.push(...wwwDomainNames);
 
-    const certificate = DomainName.createCertificate(
+    const certificate = DomainName.createCertificateForDomains(
       this,
       'Certificate',
       domainNames,

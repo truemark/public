@@ -1,14 +1,22 @@
 import {Template} from 'aws-cdk-lib/assertions';
+import {ExtendedApp, ExtendedStack} from 'truemark-cdk-lib/aws-cdk';
 import {expect, test} from 'vitest';
-import {HelperTest, ResourceType} from '../../helper.test';
 import {getGlobalIndexes, StandardTableV2} from './standard-table-v2';
 
+const DYNAMODB_GLOBAL_TABLE = 'AWS::DynamoDB::GlobalTable';
+const CLOUDWATCH_ALARM = 'AWS::CloudWatch::Alarm';
+
+function testStack() {
+  const app = new ExtendedApp({account: '100000000000', region: 'us-east-2'});
+  return new ExtendedStack(app, 'TestStack');
+}
+
 test('Create StandardTableV2', () => {
-  const stack = HelperTest.stack();
+  const stack = testStack();
   new StandardTableV2(stack, 'TestTable');
   const template = Template.fromStack(stack);
-  template.resourceCountIs(ResourceType.DYNAMODB_GLOBAL_TABLE, 1);
-  template.resourceCountIs(ResourceType.CLOUDWATCH_ALARM, 3);
+  template.resourceCountIs(DYNAMODB_GLOBAL_TABLE, 1);
+  template.resourceCountIs(CLOUDWATCH_ALARM, 3);
 });
 
 test('getGlobalIndexes returns sequential index names', () => {
@@ -20,10 +28,10 @@ test('getGlobalIndexes returns an empty list for zero indexes', () => {
 });
 
 test('Two StandardTableV2 in one stack get distinct index alarms', () => {
-  const stack = HelperTest.stack();
+  const stack = testStack();
   new StandardTableV2(stack, 'First', {globalSecondaryIndexes: 2});
   new StandardTableV2(stack, 'Second', {globalSecondaryIndexes: 2});
   const template = Template.fromStack(stack);
   // per table: three of its own, plus read and write throttles for two indexes
-  template.resourceCountIs(ResourceType.CLOUDWATCH_ALARM, 14);
+  template.resourceCountIs(CLOUDWATCH_ALARM, 14);
 });

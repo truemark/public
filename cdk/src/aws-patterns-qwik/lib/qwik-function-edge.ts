@@ -70,6 +70,16 @@ export interface QwikFunctionEdgeContext {
 }
 
 /**
+ * Adds behaviors to the distribution of a QwikFunctionEdge.
+ */
+export interface IQwikFunctionEdgeBehaviors {
+  /**
+   * Called after the application and content behaviors are added.
+   */
+  configureBehaviors(context: QwikFunctionEdgeContext): void;
+}
+
+/**
  * Properties for QwikFunctionEdge.
  */
 export interface QwikFunctionEdgeProps {
@@ -136,10 +146,9 @@ export interface QwikFunctionEdgeProps {
    */
   readonly additionalApiBehaviors?: QwikFunctionEdgeApiBehavior[];
   /**
-   * Adds behaviors for paths served by other origins, such as a graph. Called
-   * after the application and content behaviors are added.
+   * Adds behaviors for paths served by other origins, such as a graph.
    */
-  readonly configureBehaviors?: (context: QwikFunctionEdgeContext) => void;
+  readonly additionalBehaviors?: IQwikFunctionEdgeBehaviors;
   /**
    * Headers CloudFront adds to every request to the application, such as a
    * shared secret that lets it refuse requests that bypass the distribution.
@@ -190,7 +199,7 @@ export class QwikFunctionEdge extends Construct {
     });
     domainNames.push(...wwwDomainNames);
 
-    const certificate = DomainName.createCertificate(
+    const certificate = DomainName.createCertificateForDomains(
       this,
       'Certificate',
       domainNames,
@@ -346,7 +355,7 @@ ${robotsHandler}
         .s3Defaults();
     }
 
-    props.configureBehaviors?.({
+    props.additionalBehaviors?.configureBehaviors({
       builder,
       responseHeadersPolicy,
       originRequestEdgeLambdas,

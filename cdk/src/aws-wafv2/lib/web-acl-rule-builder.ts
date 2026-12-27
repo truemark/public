@@ -43,7 +43,7 @@ export class WebAclRuleBuilder extends ExtendedConstruct {
   /**
    * Returns the priority set with priority(), or undefined if it is automatic.
    */
-  getPriority(): number | undefined {
+  get rulePriority(): number | undefined {
     return this._priority;
   }
 
@@ -340,7 +340,7 @@ export class WebAclRuleBuilder extends ExtendedConstruct {
       return {
         overrideAction:
           this._overrideAction ??
-          (this.parentBuilder.getRuleGroupsMode() === 'active'
+          (this.parentBuilder.ruleGroupsMode === 'active'
             ? {none: {}}
             : {count: {}}),
       };

@@ -12,6 +12,7 @@ export * as aws_ecs from './aws-ecs/index';
 export * as aws_lambda from './aws-lambda/index';
 export * as aws_monitoring from './aws-monitoring/index';
 export * as aws_opensearchserverless from './aws-opensearchserverless/index';
+export * as aws_patterns_autobackup from './aws-patterns-autobackup/index';
 export * as domain_redirect from './aws-patterns-domain-redirect/index';
 export * as aws_patterns_graph from './aws-patterns-graph/index';
 export * as aws_patterns_qwik from './aws-patterns-qwik/index';

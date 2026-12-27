@@ -75,7 +75,7 @@ export class UploadEdge extends Construct {
       (domainName) => `https://${domainName.toString()}/`,
     );
 
-    const certificate = DomainName.createCertificate(
+    const certificate = DomainName.createCertificateForDomains(
       this,
       'Certificate',
       domainNames,

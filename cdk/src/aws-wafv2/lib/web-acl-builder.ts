@@ -101,7 +101,7 @@ export class WebAclBuilder extends ExtendedConstruct {
     [key: string]: CfnWebACL.CustomResponseBodyProperty;
   };
   private _tokenDomains?: string[];
-  private ruleGroupsMode: WebAclRuleGroupsMode = 'count';
+  private _ruleGroupsMode: WebAclRuleGroupsMode = 'count';
   private rules: WebAclRuleBuilder[] = [];
 
   constructor(scope: Construct, id: string, wafScope: WebAclScope) {
@@ -210,15 +210,15 @@ export class WebAclBuilder extends ExtendedConstruct {
    * @default 'count'
    */
   managedRuleGroupsMode(mode: WebAclRuleGroupsMode): WebAclBuilder {
-    this.ruleGroupsMode = mode;
+    this._ruleGroupsMode = mode;
     return this;
   }
 
   /**
    * Returns the mode set with managedRuleGroupsMode().
    */
-  getRuleGroupsMode(): WebAclRuleGroupsMode {
-    return this.ruleGroupsMode;
+  get ruleGroupsMode(): WebAclRuleGroupsMode {
+    return this._ruleGroupsMode;
   }
 
   /**
@@ -448,7 +448,7 @@ export class WebAclBuilder extends ExtendedConstruct {
   private buildRules(): CfnWebACL.RuleProperty[] {
     const reserved = new Set<number>();
     for (const rule of this.rules) {
-      const priority = rule.getPriority();
+      const priority = rule.rulePriority;
       if (priority === undefined) {
         continue;
       }
@@ -465,7 +465,7 @@ export class WebAclBuilder extends ExtendedConstruct {
         next++;
       }
       const rule = builder.buildRule(
-        builder.getPriority() === undefined ? next++ : undefined,
+        builder.rulePriority === undefined ? next++ : undefined,
       );
       if (names.has(rule.name)) {
         throw new Error(`More than one rule is named "${rule.name}"`);
@@ -478,7 +478,7 @@ export class WebAclBuilder extends ExtendedConstruct {
   /**
    * Builds and returns the WebACL properties.
    */
-  build(): CfnWebACLProps {
+  buildWebAclProps(): CfnWebACLProps {
     return {
       name: this._name,
       scope: this._scope,
@@ -499,7 +499,7 @@ export class WebAclBuilder extends ExtendedConstruct {
    * Creates the CfnWebACL resource and optionally logging.
    */
   toWebAcl(): CfnWebACL {
-    const webAcl = new CfnWebACL(this, 'WebACL', this.build());
+    const webAcl = new CfnWebACL(this, 'WebACL', this.buildWebAclProps());
 
     if (this._enableLogging) {
       const logGroupName = `aws-waf-logs-${this._scope.toLowerCase()}-${this.node.addr}`;

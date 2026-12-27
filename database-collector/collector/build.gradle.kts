@@ -68,8 +68,12 @@ tasks.test {
     environment("AWS_REGION", "us-east-1")
     environment("AWS_ACCESS_KEY_ID", "test")
     environment("AWS_SECRET_ACCESS_KEY", "test")
+    // Testcontainers doubles its delay between pulls, overshooting this limit, and goes through
+    // them twice: the default of 120 seconds takes 7 minutes to give up, 60 takes 3 and a half.
+    environment("TESTCONTAINERS_PULL_TIMEOUT", "60")
     testLogging {
         events("skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         showStandardStreams = false
     }
 }

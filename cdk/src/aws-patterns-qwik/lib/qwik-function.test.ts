@@ -221,11 +221,13 @@ test('QwikFunctionEdge disassociates every edge function', () => {
 test('QwikFunctionEdge lets the caller add behaviors', () => {
   const config = distributionConfig(
     edgeTemplate({
-      configureBehaviors: ({builder, originRequestEdgeLambdas}) => {
-        builder
-          .behavior(new HttpOrigin('graph.example.com'), 'graph')
-          .apiDefaults()
-          .edgeLambdas(originRequestEdgeLambdas);
+      additionalBehaviors: {
+        configureBehaviors: ({builder, originRequestEdgeLambdas}) => {
+          builder
+            .behavior(new HttpOrigin('graph.example.com'), 'graph')
+            .apiDefaults()
+            .edgeLambdas(originRequestEdgeLambdas);
+        },
       },
     }),
   );
