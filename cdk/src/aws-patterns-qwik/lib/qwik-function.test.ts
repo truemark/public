@@ -100,6 +100,23 @@ test('QwikFunction shifts traffic only after its content is uploaded', () => {
   expect(alias.DependsOn).toEqual(expect.arrayContaining(deployments));
 });
 
+test("QwikFunction finds the handler named as in Qwik's starter", () => {
+  const starter = mkdtempSync(join(tmpdir(), 'qwik-'));
+  for (const dir of ['server', 'dist/build']) {
+    mkdirSync(join(starter, dir), {recursive: true});
+    writeFileSync(join(starter, dir, 'entry_aws-lambda.mjs'), dir);
+  }
+  const handler = (props: Partial<QwikFunctionProps>) =>
+    functionTemplate({entry: starter, ...props});
+  handler({}).hasResourceProperties('AWS::Lambda::Function', {
+    Handler: 'entry_aws-lambda.qwikApp',
+  });
+  handler({handler: 'app.run'}).hasResourceProperties('AWS::Lambda::Function', {
+    Handler: 'app.run',
+  });
+  rmSync(starter, {recursive: true});
+});
+
 test('QwikFunction accepts a build with no assets directory', () => {
   const bare = mkdtempSync(join(tmpdir(), 'qwik-'));
   for (const dir of ['server', 'dist/build']) {

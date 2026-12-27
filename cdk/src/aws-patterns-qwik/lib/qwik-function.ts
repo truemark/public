@@ -1,3 +1,4 @@
+import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {Duration, Fn, RemovalPolicy} from 'aws-cdk-lib';
 import {LambdaDeploymentConfig} from 'aws-cdk-lib/aws-codedeploy';
@@ -45,7 +46,8 @@ export interface QwikFunctionProps {
   /**
    * Handler exported by the application's AWS Lambda adapter.
    *
-   * @default 'entry-aws-lambda.qwikApp'
+   * @default - 'entry_aws-lambda.qwikApp', the name Qwik's starter uses, if the
+   * build has that file, otherwise 'entry-aws-lambda.qwikApp'
    */
   readonly handler?: string;
   /**
@@ -85,6 +87,15 @@ export interface QwikFunctionProps {
   readonly memorySize?: number;
 }
 
+function defaultHandler(entry: string): string {
+  const hasStarterName = ['js', 'mjs', 'cjs'].some((extension) =>
+    existsSync(join(entry, 'server', `entry_aws-lambda.${extension}`)),
+  );
+  return hasStarterName
+    ? 'entry_aws-lambda.qwikApp'
+    : 'entry-aws-lambda.qwikApp';
+}
+
 /**
  * Lambda function running a Qwik application, with a bucket for its static
  * content. Both get latency CNAMEs, so the construct can be deployed to several
@@ -96,7 +107,7 @@ export class QwikFunction extends ExtendedNodejsFunction {
   constructor(scope: Construct, id: string, props: QwikFunctionProps) {
     super(scope, id, {
       code: Code.fromAsset(join(props.entry, 'server')),
-      handler: props.handler ?? 'entry-aws-lambda.qwikApp',
+      handler: props.handler ?? defaultHandler(props.entry),
       memorySize: props.memorySize ?? 1792,
       timeout: Duration.seconds(29),
       runtime: Runtime.NODEJS_24_X,
