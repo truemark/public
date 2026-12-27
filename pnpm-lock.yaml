@@ -130,8 +130,8 @@ catalogs:
       specifier: ^4.3.2
       version: 4.3.2
     jsii:
-      specifier: ~5.9.62
-      version: 5.9.67
+      specifier: ~7.1.2
+      version: 7.1.2
     jsii-pacmak:
       specifier: ^1.143.0
       version: 1.145.0
@@ -693,7 +693,7 @@ importers:
         version: 0.28.2
       jsii:
         specifier: 'catalog:'
-        version: 5.9.67
+        version: 7.1.2
       jsii-pacmak:
         specifier: 'catalog:'
         version: 1.145.0(jsii-rosetta@7.1.2)
@@ -2047,17 +2047,9 @@ packages:
     resolution: {integrity: sha512-8QmQKqEASLd5nx0U1B1okLElbUuuttJ/AnYmRXbbbGDWh6uS208EjD4Xqq/I9wK7u0v6O08XhTWnt5XtEbR6Dg==}
     engines: {node: '>= 0.4'}
 
-  detect-indent@5.0.0:
-    resolution: {integrity: sha512-rlpvsxUtM0PQvy9iZe640/IWwWYyBsTApREbA1pHOpmOUIl9MkP/U4z7vTtg4Oaojvqhxt7sdufnT0EzGaR31g==}
-    engines: {node: '>=4'}
-
   detect-indent@6.1.0:
     resolution: {integrity: sha512-reYkTUJAZb9gUuZ2RvVCNhVHdg62RHnJ7WJl8ftMi4diZ6NWlciOzQN88pUhSELEwflJht4oQDv0F0BMlwaYtA==}
     engines: {node: '>=8'}
-
-  detect-newline@2.1.0:
-    resolution: {integrity: sha512-CwffZFvlJffUg9zZA0uqrjQayUTC8ob94pnr5sFwaVv3IOmkfUHcWH+jXaQK3askE51Cqe8/9Ql/0uXNwqZ8Zg==}
-    engines: {node: '>=0.10.0'}
 
   diff@9.0.0:
     resolution: {integrity: sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==}
@@ -2460,13 +2452,13 @@ packages:
     engines: {node: '>= 22.13.0'}
     hasBin: true
 
-  jsii@5.9.67:
-    resolution: {integrity: sha512-HNv0mCdqytONVO/Hga6upyBHriZDAWdhT6Gt54Yq5Fx7PfFGiWpb4huAEaIpnUiGIaEV4HCot5k0WImxgM1B7Q==}
-    engines: {node: '>= 20.16.0'}
-    hasBin: true
-
   jsii@7.1.1:
     resolution: {integrity: sha512-Me5MqYMdJFYD/v8hLT7FWs2FRir8mj3XHhr/wx0O8ngfoBcCRyKOOTbiv8yeOKYLkOS3EYDZF7XctbN7jSXmbQ==}
+    engines: {node: '>= 22.13.0'}
+    hasBin: true
+
+  jsii@7.1.2:
+    resolution: {integrity: sha512-EQeSnkoxVChwZKaJPhpMzHX2ivwsmKaD9Ixk3B0KUIzUUCwT3WK0b/BpyYRxsgxSpu5o2t5sF05Ie45M8R5gcQ==}
     engines: {node: '>= 22.13.0'}
     hasBin: true
 
@@ -2813,10 +2805,6 @@ packages:
   sonic-boom@4.2.1:
     resolution: {integrity: sha512-w6AxtubXa2wTXAUsZMMWERrsIRAdrK0Sc+FUytWvYAhBJLyuI4llrMIC1DtlNSdI99EI86KZum2MMq3EAZlF9Q==}
 
-  sort-json@2.0.1:
-    resolution: {integrity: sha512-s8cs2bcsQCzo/P2T/uoU6Js4dS/jnX8+4xunziNoq9qmSpZNCrRIAIvp4avsz0ST18HycV4z/7myJ7jsHWB2XQ==}
-    hasBin: true
-
   source-map-js@1.2.2:
     resolution: {integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==}
     engines: {node: '>=0.10.0'}
@@ -2963,11 +2951,6 @@ packages:
   typedarray.prototype.slice@1.0.6:
     resolution: {integrity: sha512-r+7YvGfM5TkTiDQ5EqWi/Z4L4KP3jUI+YCmTtWg1tmTHUw6xladLJqzR2heMaHBIM0TTFLZmn/EkIaEHYs/bIA==}
     engines: {node: '>= 0.4'}
-
-  typescript@5.9.3:
-    resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
-    engines: {node: '>=14.17'}
-    hasBin: true
 
   typescript@7.1.2:
     resolution: {integrity: sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog==}
@@ -4527,11 +4510,7 @@ snapshots:
       has-property-descriptors: 1.0.2
       object-keys: 1.1.1
 
-  detect-indent@5.0.0: {}
-
   detect-indent@6.1.0: {}
-
-  detect-newline@2.1.0: {}
 
   diff@9.0.0: {}
 
@@ -5047,27 +5026,27 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  jsii@5.9.67:
+  jsii@7.1.1:
     dependencies:
-      '@jsii/check-node': 1.144.0
-      '@jsii/spec': 1.144.0
+      '@jsii/check-node': 1.143.0
+      '@jsii/spec': 1.143.0
+      '@microsoft/tsdoc': 0.17.1
+      '@typescript/native': typescript@7.1.2
       case: 1.6.3
       chalk: 4.1.2
       fast-deep-equal: 3.1.5
       log4js: 6.9.1
       semver: 7.8.6
       semver-intersect: 1.5.0
-      sort-json: 2.0.1
       spdx-license-list: 6.12.0
-      typescript: 5.9.3
       yargs: 17.7.3
     transitivePeerDependencies:
       - supports-color
 
-  jsii@7.1.1:
+  jsii@7.1.2:
     dependencies:
-      '@jsii/check-node': 1.143.0
-      '@jsii/spec': 1.143.0
+      '@jsii/check-node': 1.144.0
+      '@jsii/spec': 1.144.0
       '@microsoft/tsdoc': 0.17.1
       '@typescript/native': typescript@7.1.2
       case: 1.6.3
@@ -5466,12 +5445,6 @@ snapshots:
     dependencies:
       atomic-sleep: 1.0.0
 
-  sort-json@2.0.1:
-    dependencies:
-      detect-indent: 5.0.0
-      detect-newline: 2.1.0
-      minimist: 1.2.8
-
   source-map-js@1.2.2: {}
 
   source-map-support@0.5.21:
@@ -5652,8 +5625,6 @@ snapshots:
       math-intrinsics: 1.1.0
       typed-array-buffer: 1.0.3
       typed-array-byte-offset: 1.0.5
-
-  typescript@5.9.3: {}
 
   typescript@7.1.2:
     optionalDependencies:

@@ -105,6 +105,11 @@ Repository conventions:
   changeset body with the explicit opt-out. For example, when `StandardNetwork`'s `azCount`
   default moved from `2` to `3`, the changeset said so and told consumers to pin `azCount: 2` to
   keep the previous topology.
+- `truemark-cdk-lib-extra` has `truemark-cdk-lib` as a peer dependency, and changesets by default
+  answers any minor release of a peer with a major release of its dependents.
+  `onlyUpdatePeerDependentsWhenOutOfRange` in `.changeset/config.json` turns that off, so only a
+  major `truemark-cdk-lib` release forces one. The option is experimental; recheck it when
+  upgrading `@changesets/cli`.
 - Changes that touch no package — CI workflows, `CODEOWNERS`, root config, this file — do not
   need a changeset on their own merits. See the note in [Troubleshooting](#troubleshooting) about
   CI still requiring one.
