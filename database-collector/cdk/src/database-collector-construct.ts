@@ -26,7 +26,8 @@ export interface DatabaseCollectorProps {
    */
   readonly tagPrefix?: string;
   /**
-   * Database user the collector logs in as when using IAM authentication.
+   * Database user the collector logs in as when using IAM authentication,
+   * unless a username tag names another.
    *
    * @default 'database_collector'
    */
@@ -106,7 +107,6 @@ export class DatabaseCollector extends Construct {
     const databaseUser = props.databaseUser ?? 'database_collector';
     this.collectorRole = new CollectorRole(this, 'CollectorRole', {
       roleName: props.roleName ?? `database-collector-${stack.region}`,
-      databaseUser,
       tagPrefix,
     });
 

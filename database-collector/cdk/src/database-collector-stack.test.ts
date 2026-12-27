@@ -62,13 +62,13 @@ describe('DatabaseCollectorStack', () => {
     });
   });
 
-  test('collector role has a fixed name and may connect as the database user', () => {
+  test('collector role has a fixed name and may connect as any tagged username', () => {
     template.hasResourceProperties('AWS::IAM::Role', {
       RoleName: 'database-collector-us-east-2',
     });
     const policies = JSON.stringify(template.findResources('AWS::IAM::Policy'));
     expect(policies).toContain('rds-db:connect');
-    expect(policies).toContain(':dbuser:*/database_collector');
+    expect(policies).toContain(':dbuser:*/*');
   });
 
   test('collector may only read secrets tagged for it', () => {

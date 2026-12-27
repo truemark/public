@@ -13,11 +13,6 @@ export interface CollectorRoleProps {
    * stacks refer to the role without looking it up.
    */
   readonly roleName: string;
-  /**
-   * Database user the collector logs in as when it authenticates with IAM
-   * instead of a password.
-   */
-  readonly databaseUser: string;
   /** Prefix of the tags that opt a database in and configure it. */
   readonly tagPrefix: string;
 }
@@ -25,11 +20,10 @@ export interface CollectorRoleProps {
 /**
  * Execution role of the collector function.
  *
- * The role may request IAM database authentication tokens for
- * {@link CollectorRoleProps.databaseUser} on any RDS instance in the account
- * and region. That alone grants nothing: a database only accepts the token
- * once an administrator has created that user and enabled IAM authentication
- * for it.
+ * The role may connect with IAM database authentication as any database user
+ * on any RDS instance in the account and region, because the username tag can
+ * name any user. A database only accepts a user that an administrator has
+ * enabled IAM authentication for.
  *
  * The role may also read secrets, but only those tagged for the collector:
  * either as a database to collect from (`enabled`) or as the credentials of a
@@ -70,7 +64,7 @@ export class CollectorRole extends Role {
           Stack.of(this).formatArn({
             service: 'rds-db',
             resource: 'dbuser',
-            resourceName: `*/${props.databaseUser}`,
+            resourceName: '*/*',
             arnFormat: ArnFormat.COLON_RESOURCE_NAME,
           }),
         ],

@@ -111,11 +111,17 @@ session and quietly report zeros, or fail with a `QueryError` of
 
 - **IAM authentication** (PostgreSQL, MySQL and MariaDB) needs no password.
   The instance must have IAM database authentication turned on. The
-  collector's role may request tokens for the `database_collector` user on any
-  RDS instance in the account and region (deploy with `-c databaseUser=` to
-  use another name). A database only accepts a token once the user exists
-  with the IAM statements below. Leave the `database-collector:secret` tag
-  off.
+  collector logs in as `database_collector`; deploy with `-c databaseUser=`
+  to change that name everywhere, or set the `database-collector:username` tag
+  to change it for one instance. A database only accepts the user once it
+  exists with the IAM statements below. Leave the `database-collector:secret`
+  tag off.
+
+  Because the tag can name any user, the collector's role may connect as any
+  database user that has IAM authentication enabled, on any RDS instance in
+  the account and region. Whoever can tag an instance chooses the user, so
+  limit who can set these tags, and enable IAM authentication only for users
+  that need it.
 - **A Secrets Manager secret** works on every engine and is required on
   Oracle and SQL Server, where RDS offers no IAM database authentication. See
   [Secrets](#secrets).
