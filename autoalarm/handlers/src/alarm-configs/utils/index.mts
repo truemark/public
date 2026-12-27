@@ -3,33 +3,26 @@
  */
 export {
   metricAlarmOptionsToString,
-  parseStatisticOption,
   parseMetricAlarmOptions,
+  parseStatisticOption,
 } from './alarm-config.mjs';
 export {
-  deleteAlarm,
-  massDeleteAlarms,
-  doesAlarmExist,
-  deleteExistingAlarms,
-  buildAlarmName,
+  ALARM_IDENTITY_RESOURCE_ID_TAG,
+  ALARM_IDENTITY_SERVICE_TAG,
   buildAlarmArn,
   buildAlarmIdentityTags,
+  buildAlarmName,
   buildExpectedAlarmNames,
   chunkAlarmNames,
-  handleAnomalyAlarms,
-  handleStaticAlarms,
+  deleteAlarm,
+  deleteExistingAlarms,
+  doesAlarmExist,
   getAlarmsByIdentityTags,
   getCWAlarmsForInstance,
-  ALARM_IDENTITY_SERVICE_TAG,
-  ALARM_IDENTITY_RESOURCE_ID_TAG,
+  handleAnomalyAlarms,
+  handleStaticAlarms,
+  massDeleteAlarms,
 } from './alarm-tools.mjs';
-export {
-  manageServiceAlarms,
-  filterAlarmsToDelete,
-  buildAlarmsToDelete,
-  fetchResourceTags,
-  findArnInEvent,
-} from './service-helpers.mjs';
 export {
   EC2getCpuQuery,
   EC2getMemoryQuery,
@@ -40,7 +33,14 @@ export {
   batchUpdatePromRules,
   deletePromRulesForService,
   describeNamespace,
-  managePromNamespaceAlarms,
   makeSignedRequest,
+  managePromNamespaceAlarms,
   queryPrometheusForService,
 } from './prometheus-tools.mjs';
+export {
+  buildAlarmsToDelete,
+  fetchResourceTags,
+  filterAlarmsToDelete,
+  findArnInEvent,
+  manageServiceAlarms,
+} from './service-helpers.mjs';

@@ -3,7 +3,7 @@ import {Template} from 'aws-cdk-lib/assertions';
 import {type CfnQueue, QueueEncryption} from 'aws-cdk-lib/aws-sqs';
 import {expect, test} from 'vitest';
 import {HelperTest} from '../../helper.test';
-import {StandardQueue} from '../index';
+import {StandardDeadLetterQueue, StandardQueue} from '../index';
 
 test('Standard Queue Test', () => {
   const stack = HelperTest.stack();
@@ -127,4 +127,13 @@ test('StandardQueue rejects contentBasedDeduplication without fifo', () => {
   expect(
     () => new StandardQueue(stack, 'Orders', {contentBasedDeduplication: true}),
   ).toThrow('contentBasedDeduplication requires fifo: true');
+});
+
+test('StandardDeadLetterQueue alarm treats missing data as not breaching', () => {
+  const stack = HelperTest.stack();
+  new StandardDeadLetterQueue(stack, 'Dlq');
+  Template.fromStack(stack).hasResourceProperties('AWS::CloudWatch::Alarm', {
+    MetricName: 'ApproximateNumberOfMessagesVisible',
+    TreatMissingData: 'notBreaching',
+  });
 });

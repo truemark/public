@@ -1,9 +1,9 @@
-import {TreatMissingData} from 'aws-cdk-lib/aws-cloudwatch';
-import {
+import type {
   ComparisonOperator,
   MetricAlarm,
   Statistic,
 } from '@aws-sdk/client-cloudwatch';
+import type {TreatMissingData} from 'aws-cdk-lib/aws-cloudwatch';
 
 //=============================================================================
 // Statistic Typing

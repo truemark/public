@@ -1,30 +1,30 @@
-import {Handler} from 'aws-lambda';
 import {
   CloudWatchClient,
-  paginateDescribeAlarms,
-  MetricAlarm,
   DescribeAlarmsCommand,
   ListTagsForResourceCommand,
+  type MetricAlarm,
+  paginateDescribeAlarms,
 } from '@aws-sdk/client-cloudwatch';
 import {
-  ResourceGroupsTaggingAPIClient,
   paginateGetResources,
-  ResourceTagMapping,
+  ResourceGroupsTaggingAPIClient,
+  type ResourceTagMapping,
 } from '@aws-sdk/client-resource-groups-tagging-api';
 import {
-  SQSClient,
   SendMessageBatchCommand,
-  SendMessageBatchRequestEntry,
+  type SendMessageBatchRequestEntry,
+  SQSClient,
 } from '@aws-sdk/client-sqs';
 import * as logging from '@nr1e/logging';
-import * as crypto from 'crypto';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import type {Handler} from 'aws-lambda';
+import * as crypto from 'crypto';
 import {
   buildReAlarmTagSets,
   parseOverrideMinutes,
-  ReAlarmTagSets,
   REALARM_DISABLED_TAG_KEY,
   REALARM_OVERRIDE_TAG_KEY,
+  type ReAlarmTagSets,
 } from './realarm-tag-sets.mjs';
 
 // Retry up to 5 times with linear backoff (100ms + 1s per attempt) instead of
@@ -402,7 +402,6 @@ async function sendAlarmsToSQS(
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const handler: Handler = async (event: any): Promise<void> => {
   // Extract the actual event data from the nested structure
   const eventData = event.event || event; // Fallback to the original event if not nested

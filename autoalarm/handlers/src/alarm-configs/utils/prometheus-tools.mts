@@ -1,17 +1,22 @@
-import * as logging from '@nr1e/logging';
 import {
   AmpClient,
   CreateRuleGroupsNamespaceCommand,
   DeleteRuleGroupsNamespaceCommand,
   DescribeRuleGroupsNamespaceCommand,
   DescribeWorkspaceCommand,
-  DescribeWorkspaceCommandInput,
+  type DescribeWorkspaceCommandInput,
   ListRuleGroupsNamespacesCommand,
   PutRuleGroupsNamespaceCommand,
   RuleGroupsNamespaceStatusCode,
-  RuleGroupsNamespaceSummary,
+  type RuleGroupsNamespaceSummary,
 } from '@aws-sdk/client-amp';
-import {
+import {defaultProvider} from '@aws-sdk/credential-provider-node';
+import * as logging from '@nr1e/logging';
+import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import * as aws4 from 'aws4'; // TODO: This package is deprecated. Refactor.
+import * as https from 'https';
+import * as yaml from 'js-yaml';
+import type {
   AlarmClassification,
   AMPRule,
   EC2AlarmManagerArray,
@@ -19,18 +24,14 @@ import {
   PrometheusAlarmConfigArray,
   RuleGroup,
 } from '../../types/index.mjs';
+import * as AlarmConfigs from '../_index.mjs';
 import {
+  buildAlarmName,
   EC2getCpuQuery,
   EC2getMemoryQuery,
   EC2getStorageQuery,
+  parseMetricAlarmOptions,
 } from './index.mjs';
-import * as yaml from 'js-yaml';
-import * as aws4 from 'aws4'; // TODO: This package is deprecated. Refactor.
-import * as https from 'https';
-import {ConfiguredRetryStrategy} from '@smithy/util-retry';
-import {defaultProvider} from '@aws-sdk/credential-provider-node';
-import {buildAlarmName, parseMetricAlarmOptions} from './index.mjs';
-import * as AlarmConfigs from '../_index.mjs';
 
 const log: logging.Logger = logging.getLogger('ec2-modules');
 // Keep the SDK-level retries modest: these calls are also wrapped in
@@ -387,7 +388,6 @@ export const makeSignedRequest = async (
   path: string,
   region: string,
   // TODO Fix the use of any
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<any> => {
   const hostname = `aps-workspaces.${region}.amazonaws.com`;
 
@@ -400,7 +400,7 @@ export const makeSignedRequest = async (
     path,
     method: 'GET',
     headers: {
-      'host': hostname,
+      host: hostname,
       'Content-Type': 'application/json',
     },
   };
@@ -555,7 +555,6 @@ export async function queryPrometheusForService(
 
         // Extract unique instances private IPs or instance IDs from query results
         // TODO Fix the use of any
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         response.data.result.forEach((item: any) => {
           const instanceID = item.metric.instance;
 
@@ -761,7 +760,6 @@ async function createNamespace(
   promWorkspaceId: string,
   namespace: string,
   // TODO Fix the use of any
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   alarmConfigs: any[],
 ) {
   log
@@ -947,7 +945,6 @@ export async function managePromNamespaceAlarms(
   namespace: string,
   ruleGroupName: string,
   // TODO Fix the use of any
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   alarmConfigs: any[],
 ) {
   log
@@ -961,7 +958,6 @@ export async function managePromNamespaceAlarms(
     );
 
   // TODO Fix the use of any
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const workspaceDescription: any = await verifyPromWorkspace(promWorkspaceId);
   if (!workspaceDescription) {
     log
@@ -1227,7 +1223,6 @@ export async function deletePromRulesForService(
   try {
     // checking if the workspace exists. If not, we can return early.
     // TODO Fix the use of any
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const workspaceDescription: any =
       await verifyPromWorkspace(promWorkspaceId);
     if (!workspaceDescription) {

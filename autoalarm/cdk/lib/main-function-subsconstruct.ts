@@ -1,16 +1,16 @@
-import {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
+import {Duration} from 'aws-cdk-lib';
 import {
   Effect,
-  IRole,
+  type IRole,
   PolicyStatement,
   Role,
   ServicePrincipal,
 } from 'aws-cdk-lib/aws-iam';
-import {Construct} from 'constructs';
-import * as path from 'path';
-import {Duration} from 'aws-cdk-lib';
 import {Architecture} from 'aws-cdk-lib/aws-lambda';
 import {SqsEventSource} from 'aws-cdk-lib/aws-lambda-event-sources';
+import {Construct} from 'constructs';
+import * as path from 'path';
+import {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
 import {NoBreachingExtendedQueue} from './extended-libs-subconstruct';
 
 export class AutoAlarm extends Construct {
