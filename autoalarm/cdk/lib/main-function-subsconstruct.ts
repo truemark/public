@@ -10,7 +10,8 @@ import {Architecture} from 'aws-cdk-lib/aws-lambda';
 import {SqsEventSource} from 'aws-cdk-lib/aws-lambda-event-sources';
 import {Construct} from 'constructs';
 import * as path from 'path';
-import {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
+import type {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
+import {AutoAlarmFunction} from './auto-alarm-function';
 import {NoBreachingExtendedQueue} from './extended-libs-subconstruct';
 
 export class AutoAlarm extends Construct {
@@ -356,7 +357,7 @@ export class AutoAlarm extends Construct {
     accountId: string,
   ): ExtendedNodejsFunction {
     // Create the main function
-    return new ExtendedNodejsFunction(this, 'mainFunction', {
+    return new AutoAlarmFunction(this, 'mainFunction', {
       entry: path.join(
         __dirname,
         '..',

@@ -12,7 +12,8 @@ import {Architecture} from 'aws-cdk-lib/aws-lambda';
 import type {IQueue} from 'aws-cdk-lib/aws-sqs';
 import {Construct} from 'constructs';
 import * as path from 'path';
-import {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
+import type {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
+import {AutoAlarmFunction} from './auto-alarm-function';
 
 export class ReAlarmProducer extends Construct {
   public readonly lambdaFunction: ExtendedNodejsFunction;
@@ -149,7 +150,7 @@ export class ReAlarmProducer extends Construct {
     role: IRole,
     consumerQueueURL: string,
   ): ExtendedNodejsFunction {
-    return new ExtendedNodejsFunction(this, 'ReAlarmProducerFunction', {
+    return new AutoAlarmFunction(this, 'ReAlarmProducerFunction', {
       entry: path.join(
         __dirname,
         '..',

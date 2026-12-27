@@ -13,7 +13,8 @@ import {SqsEventSource} from 'aws-cdk-lib/aws-lambda-event-sources';
 import type {IQueue} from 'aws-cdk-lib/aws-sqs';
 import {Construct} from 'constructs';
 import * as path from 'path';
-import {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
+import type {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
+import {AutoAlarmFunction} from './auto-alarm-function';
 import {NoBreachingExtendedQueue} from './extended-libs-subconstruct';
 
 export class ReAlarmTagEventHandler extends Construct {
@@ -191,7 +192,7 @@ export class ReAlarmTagEventHandler extends Construct {
     role: IRole,
     reAlarmProducerQueueArn: string,
   ): ExtendedNodejsFunction {
-    return new ExtendedNodejsFunction(this, 'ReAlarmTagEventFunction', {
+    return new AutoAlarmFunction(this, 'ReAlarmTagEventFunction', {
       entry: path.join(
         __dirname,
         '..',

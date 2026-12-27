@@ -107,11 +107,14 @@ function extractLogGroupIdentifiers(
   // Extract LogGroup name from ARN
   const arnParts = arn.split('log-group:');
   if (arnParts.length < 2) {
+    // TagResource and UntagResource are routed for every CloudWatch Logs
+    // resource (destinations, deliveries, anomaly detectors), so an ARN with
+    // no log-group segment is another resource type, not a malformed one.
     log
-      .error()
+      .debug()
       .str('function', 'extractLogGroupIdentifiers')
       .str('arn', arn)
-      .msg('Invalid LogGroup ARN format - missing cluster name');
+      .msg('ARN is not a log group');
     return void 0;
   }
 
@@ -152,6 +155,19 @@ export async function parseLogGroupEventAndCreateAlarms(
     return;
   }
 
+  // A failed call (AccessDenied, etc.) created, tagged or deleted nothing. It
+  // can still carry requestParameters, and looking its log group up then
+  // fails the record and retries it into the failed queue.
+  if (detail.errorCode) {
+    log
+      .info()
+      .str('function', 'parseLogGroupEventAndCreateAlarms')
+      .str('eventName', eventName)
+      .str('errorCode', detail.errorCode)
+      .msg('Skipping failed Logs API call');
+    return;
+  }
+
   if (logGroupInfo) {
     arn = logGroupInfo.arn;
     resourceName = logGroupInfo.resourceName;
@@ -164,8 +180,8 @@ export async function parseLogGroupEventAndCreateAlarms(
       .str('eventName', eventName)
       .msg('No ARN in event body; falling back to requestParameters');
 
-    // Failed API calls (e.g. AccessDenied) always have null requestParameters.
-    // Nothing to process — skip quietly.
+    // With no requestParameters there is no log group to act on — skip
+    // quietly.
     if (!body.detail.requestParameters) {
       log
         .debug()
@@ -175,26 +191,26 @@ export async function parseLogGroupEventAndCreateAlarms(
       return;
     }
 
-    try {
-      resourceName = body.detail.requestParameters.logGroupName;
-      arn = `arn:aws:logs:${body.region}:${body.account}:log-group:${resourceName}`;
+    resourceName = body.detail.requestParameters.logGroupName;
+    // CreateLogGroup and DeleteLogGroup always carry logGroupName. Without
+    // one, this is a tag event for a Logs resource that is not a log group,
+    // which AutoAlarm does not manage.
+    if (!resourceName) {
       log
         .info()
         .str('function', 'parseLogGroupEventAndCreateAlarms')
         .str('eventName', eventName)
-        .str('logGroupArn', arn)
-        .str('logGroupName', resourceName)
-        .msg('Extracted LogGroup ARN and LogGroup name');
-    } catch {
-      log
-        .error()
-        .str('function', 'parseLogGroupEventAndCreateAlarms')
-        .str('eventName', eventName)
-        .msg('Failed to extract log group identifiers');
-      throw new Error('Failed to extract log group identifiers', {
-        cause: record,
-      });
+        .msg('Event is not for a log group - skipping');
+      return;
     }
+    arn = `arn:aws:logs:${body.region}:${body.account}:log-group:${resourceName}`;
+    log
+      .info()
+      .str('function', 'parseLogGroupEventAndCreateAlarms')
+      .str('eventName', eventName)
+      .str('logGroupArn', arn)
+      .str('logGroupName', resourceName)
+      .msg('Extracted LogGroup ARN and LogGroup name');
   }
 
   // bedrock-agentcore creates and destroys log groups continuously; skip all

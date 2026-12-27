@@ -1,6 +1,8 @@
 import {
   DescribeTagsCommand,
+  type DescribeTagsCommandOutput,
   ElasticLoadBalancingV2Client,
+  LoadBalancerNotFoundException,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
 import * as logging from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
@@ -24,28 +26,33 @@ const elbClient: ElasticLoadBalancingV2Client =
 const metricConfigs = ALB_CONFIGS;
 
 export async function fetchALBTags(loadBalancerArn: string): Promise<Tag> {
-  return fetchResourceTags(
-    'ALB',
-    loadBalancerArn,
-    async () => {
-      const command = new DescribeTagsCommand({
-        ResourceArns: [loadBalancerArn],
-      });
-      const response = await elbClient.send(command);
-      const tags: Tag = {};
+  return fetchResourceTags('ALB', loadBalancerArn, async () => {
+    const command = new DescribeTagsCommand({
+      ResourceArns: [loadBalancerArn],
+    });
+    let response: DescribeTagsCommandOutput;
+    try {
+      response = await elbClient.send(command);
+    } catch (e) {
+      // Deleted before its create event was processed. Retrying cannot
+      // succeed, and no tags means any alarms it still has are removed.
+      if (e instanceof LoadBalancerNotFoundException) {
+        return {};
+      }
+      throw e;
+    }
+    const tags: Tag = {};
 
-      response.TagDescriptions?.forEach((tagDescription) => {
-        tagDescription.Tags?.forEach((tag) => {
-          if (tag.Key && tag.Value) {
-            tags[tag.Key] = tag.Value;
-          }
-        });
+    response.TagDescriptions?.forEach((tagDescription) => {
+      tagDescription.Tags?.forEach((tag) => {
+        if (tag.Key && tag.Value) {
+          tags[tag.Key] = tag.Value;
+        }
       });
+    });
 
-      return tags;
-    },
-    'return-empty',
-  );
+    return tags;
+  });
 }
 
 export async function manageALBAlarms(
@@ -137,15 +144,7 @@ export async function parseALBEventAndCreateAlarms(event: any): Promise<{
             .str('loadBalancerArn', loadBalancerArn)
             .str('requestId', event.detail.requestID)
             .msg('Processing CreateLoadBalancer event');
-          if (loadBalancerArn) {
-            tags = await fetchALBTags(loadBalancerArn);
-            log
-              .info()
-              .str('function', 'parseALBEventAndCreateAlarms')
-              .str('loadBalancerArn', loadBalancerArn)
-              .str('tags', JSON.stringify(tags))
-              .msg('Fetched tags for new ALB');
-          } else {
+          if (!loadBalancerArn) {
             log
               .warn()
               .str('function', 'parseALBEventAndCreateAlarms')
@@ -215,6 +214,12 @@ export async function parseALBEventAndCreateAlarms(event: any): Promise<{
       );
     // return early to avoid processing network load balancers
     return;
+  }
+
+  // Looked up only now so a failed lookup cannot fail the record for a load
+  // balancer type that is skipped above.
+  if (eventType === 'Create') {
+    tags = await fetchALBTags(loadBalancerArn);
   }
 
   log
