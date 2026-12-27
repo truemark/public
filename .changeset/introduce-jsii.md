@@ -1,18 +1,18 @@
 ---
 'truemark-cdk-lib': major
-'truemark-cdk-extra-js': major
+'truemark-cdk-lib-extra': major
 ---
 
-Build `truemark-cdk-lib` with jsii so its constructs can be used from Python, Java and .NET, and add `truemark-cdk-extra-js` for the TypeScript and JavaScript only pieces.
+Build `truemark-cdk-lib` with jsii so its constructs can be used from Python, Java and .NET, and add `truemark-cdk-lib-extra` for the TypeScript and JavaScript only pieces.
 
 The npm package now ships a `.jsii` assembly. `pnpm run package` builds the Python, Java and .NET packages with jsii-pacmak; they are not published yet. Go is not offered because `cdk-monitoring-constructs` has no Go module.
 
 jsii restricts what a public API may look like, so this release has breaking changes for TypeScript users.
 
-**Moved to `truemark-cdk-extra-js`**
+**Moved to `truemark-cdk-lib-extra`**
 
-- `SingleStackStage` and `WrapperStageProps`: import from `truemark-cdk-extra-js/aws-cdk`.
-- `StandardTable`, `StandardTableProps`, `StandardTableV2`, `StandardTablePropsV2` and `getGlobalIndexes`: import from `truemark-cdk-extra-js/aws-dynamodb`.
+- `SingleStackStage` and `WrapperStageProps`: import from `truemark-cdk-lib-extra/aws-cdk`.
+- `StandardTable`, `StandardTableProps`, `StandardTableV2`, `StandardTablePropsV2` and `getGlobalIndexes`: import from `truemark-cdk-lib-extra/aws-dynamodb`.
 
 **Renamed**
 

@@ -37,7 +37,7 @@ Everything exported from this library has to follow the
 [jsii type system restrictions](https://aws.github.io/jsii/user-guides/lib-author/typescript-restrictions/).
 The build fails when it does not. Constructs that cannot follow them, for example those that
 rely on generics or mapped types like `Omit`, live in
-[truemark-cdk-extra-js](../cdk-extra-js/README.md), which is for TypeScript and JavaScript only.
+[truemark-cdk-lib-extra](../cdk-extra/README.md), which is for TypeScript and JavaScript only.
 
 jsii cannot read pnpm `catalog:` specifiers, so the `peerDependencies` ranges in `package.json`
 are written out in full. Keep them in step with the catalog in `pnpm-workspace.yaml`.

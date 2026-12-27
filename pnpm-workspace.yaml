@@ -11,7 +11,7 @@ packages:
   - 'autosoc'
   - 'blueprints/aws-workspaces'
   - 'cdk'
-  - 'cdk-extra-js'
+  - 'cdk-extra'
   - 'database-collector/cdk'
   - 'database-collector/collector'
   - 'database-collector/registrar'
