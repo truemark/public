@@ -1,6 +1,8 @@
 packages:
   - 'autoalarm/cdk'
   - 'autoalarm/handlers'
+  - 'autolog/cdk'
+  - 'autolog/handlers'
   - 'autostate/cdk'
   - 'autostate/handlers'
   - 'autobackup'
@@ -10,6 +12,9 @@ packages:
   - 'blueprints/aws-workspaces'
   - 'cdk'
   - 'cdk-extra-js'
+  - 'database-collector/cdk'
+  - 'database-collector/collector'
+  - 'database-collector/registrar'
   - '!**/cdk.out/**'
   - '!**/dist/**'
 catalog:
@@ -25,19 +30,21 @@ catalog:
   "@aws-sdk/client-ecs": "3.1050.0"
   "@aws-sdk/client-elastic-load-balancing-v2": "3.1050.0"
   "@aws-sdk/client-eventbridge": "3.1050.0"
+  "@aws-sdk/client-firehose": "3.1050.0"
   "@aws-sdk/client-lambda": "3.1050.0"
   "@aws-sdk/client-opensearch": "3.1050.0"
   "@aws-sdk/client-rds": "3.1050.0"
   "@aws-sdk/client-resource-groups-tagging-api": "3.1050.0"
   "@aws-sdk/client-route53resolver": "3.1050.0"
+  "@aws-sdk/client-scheduler": "3.1050.0"
   "@aws-sdk/client-sfn": "3.1050.0"
   "@aws-sdk/client-sqs": "3.1050.0"
+  "@aws-sdk/client-sts": "3.1050.0"
   "@aws-sdk/credential-provider-node": "3.972.43"
   "@aws-sdk/util-arn-parser": "3.893.0"
   "@aws-sdk/util-dynamodb": "^3.996.2"
   "@biomejs/biome": "2.4.5"
   "@changesets/cli": "^2.31.0"
-  "@eslint/js": "^9.39.4"
   "@nr1e/logging": "1.4.1"
   "@opensearch-project/opensearch": "^2.13.0"
   "@types/aws-lambda": "^8.10.149"
@@ -45,27 +52,23 @@ catalog:
   "@types/js-yaml": "^4.0.9"
   "@types/luxon": "^3.3.0"
   "@types/node": "^24.19.1"
-  "@vitest/coverage-v8": "4.1.12"
+  "@vitest/coverage-v8": "5.1.2"
   "aws-cdk": "^2.1145.0"
   "aws-cdk-lib": "^2.272.0"
   "aws4": "^1.13.2"
   "cdk-monitoring-constructs": "10.3.1"
   "constructs": "^10.8.1"
-  "cron-parser": "^4.8.1"
+  "cron-parser": "^5.11.0"
   "esbuild": "^0.28.1"
-  "eslint": "^9.39.4"
   "js-yaml": "^4.3.2"
   "jsii": "~5.9.62"
   "jsii-pacmak": "^1.143.0"
   "luxon": "^3.3.0"
-  "prettier": "^3.8.1"
   "source-map-support": "^0.5.21"
-  "ts-node": "^10.9.2"
   "tsx": "4.22.3"
-  "typescript": "~5.9.3"
-  "typescript-eslint": "^8.59.1"
+  "typescript": "~7.1.2"
   "valibot": "^1.1.0"
-  "vitest": "4.1.12"
+  "vitest": "5.1.2"
 overrides:
   "tmp": ">=0.2.4"
   "diff": ">=5.2.2"

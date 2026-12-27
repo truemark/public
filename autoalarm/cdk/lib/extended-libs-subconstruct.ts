@@ -1,6 +1,6 @@
-import {ExtendedQueue, ExtendedQueueProps} from 'truemark-cdk-lib/aws-sqs';
-import {Construct} from 'constructs';
-import {CfnAlarm} from 'aws-cdk-lib/aws-cloudwatch';
+import type {CfnAlarm} from 'aws-cdk-lib/aws-cloudwatch';
+import type {Construct} from 'constructs';
+import {ExtendedQueue, type ExtendedQueueProps} from 'truemark-cdk-lib/aws-sqs';
 
 //Interface to expose the physical name of an alarm from within the AlarmBase class
 interface AlarmWithProtectedMembers {

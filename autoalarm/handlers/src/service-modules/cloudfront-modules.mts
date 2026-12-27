@@ -3,14 +3,14 @@ import {
   ListTagsForResourceCommand,
 } from '@aws-sdk/client-cloudfront';
 import * as logging from '@nr1e/logging';
-import {Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {CLOUDFRONT_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {CLOUDFRONT_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('cloudfront-modules');
 const region = process.env.AWS_REGION;
@@ -25,27 +25,22 @@ const metricConfigs = CLOUDFRONT_CONFIGS;
 export async function fetchCloudFrontTags(
   distributionArn: string,
 ): Promise<Tag> {
-  return fetchResourceTags(
-    'CloudFront',
-    distributionArn,
-    async () => {
-      // Use the distributionArn directly as it's already an ARN
-      const command = new ListTagsForResourceCommand({
-        Resource: distributionArn,
-      });
-      const response = await cloudFrontClient.send(command);
+  return fetchResourceTags('CloudFront', distributionArn, async () => {
+    // Use the distributionArn directly as it's already an ARN
+    const command = new ListTagsForResourceCommand({
+      Resource: distributionArn,
+    });
+    const response = await cloudFrontClient.send(command);
 
-      const tags: {[key: string]: string} = {};
-      response.Tags?.Items?.forEach((tag) => {
-        if (tag.Key && tag.Value) {
-          tags[tag.Key] = tag.Value;
-        }
-      });
+    const tags: {[key: string]: string} = {};
+    response.Tags?.Items?.forEach((tag) => {
+      if (tag.Key && tag.Value) {
+        tags[tag.Key] = tag.Value;
+      }
+    });
 
-      return tags;
-    },
-    'return-empty',
-  );
+    return tags;
+  });
 }
 
 export async function manageCloudFrontAlarms(
@@ -75,6 +70,9 @@ export async function manageInactiveCloudFrontAlarms(
       .str('function', 'manageInactiveCloudFrontAlarms')
       .err(e)
       .msg(`Error deleting CloudFront alarms: ${e}`);
+    // Rethrow so the caller fails the record and SQS retries the deletion.
+    // Returning here acknowledges the event and leaves the alarms behind.
+    throw new Error(`Error deleting CloudFront alarms: ${e}`);
   }
 }
 
@@ -84,10 +82,7 @@ function extractDistributionIdFromArn(arn: string): string {
   return match ? match[1] : '';
 }
 
-export async function parseCloudFrontEventAndCreateAlarms(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  event: any,
-): Promise<{
+export async function parseCloudFrontEventAndCreateAlarms(event: any): Promise<{
   distributionArn: string;
   eventType: string;
   tags: Record<string, string>;

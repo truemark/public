@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: daily
+  - package-ecosystem: gradle
+    directory: /database-collector/collector
+    schedule:
+      interval: daily
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -13,11 +17,6 @@ updates:
       - dependency-name: "@aws-sdk/*"
       # We will update major versions @types/node when Lambda function runtimes change
       - dependency-name: "@types/node"
-        update-types: [ "version-update:semver-major" ]
-      # Jumping major versions of eslint needs to be handled manually
-      - dependency-name: "eslint"
-        update-types: [ "version-update:semver-major" ]
-      - dependency-name: "@eslint/js"
         update-types: [ "version-update:semver-major" ]
       - dependency-name: "@opensearch-project/opensearch"
         update-types: [ "version-update:semver-major" ]

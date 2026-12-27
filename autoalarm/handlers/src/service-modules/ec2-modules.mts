@@ -1,17 +1,20 @@
 import {
+  CloudWatchClient,
+  ComparisonOperator,
+  ListMetricsCommand,
+  PutMetricAlarmCommand,
+} from '@aws-sdk/client-cloudwatch';
+import {
   DescribeInstancesCommand,
   DescribeTagsCommand,
   EC2Client,
 } from '@aws-sdk/client-ec2';
-import {ComparisonOperator} from '@aws-sdk/client-cloudwatch';
-import {
-  CloudWatchClient,
-  ListMetricsCommand,
-  PutMetricAlarmCommand,
-} from '@aws-sdk/client-cloudwatch';
 import * as logging from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {EC2_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
+  batchPromRulesDeletion,
+  batchUpdatePromRules,
   deleteAlarm,
   doesAlarmExist,
   fetchResourceTags,
@@ -19,18 +22,15 @@ import {
   handleAnomalyAlarms,
   handleStaticAlarms,
   massDeleteAlarms,
-  batchPromRulesDeletion,
-  batchUpdatePromRules,
-  queryPrometheusForService,
   parseMetricAlarmOptions,
+  queryPrometheusForService,
 } from '../alarm-configs/utils/index.mjs';
-import {EC2_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
-  MetricAlarmConfig,
-  MetricAlarmOptions,
-  PathMetrics,
-  Tag,
-  EC2AlarmManagerArray,
+  type EC2AlarmManagerArray,
+  type MetricAlarmConfig,
+  type MetricAlarmOptions,
+  type PathMetrics,
+  type Tag,
   ValidInstanceState,
 } from '../types/index.mjs';
 
@@ -92,13 +92,8 @@ async function getMemoryMetricsFromCloudWatch(
 async function getStoragePathsFromCloudWatch(
   instanceId: string,
   metricName: string,
+  isWindows: boolean,
 ): Promise<PathMetrics> {
-  // First, determine if the instance is running Windows
-  const instanceDetailProps = await getInstanceDetails(instanceId);
-  const isWindows = instanceDetailProps.platform
-    ? instanceDetailProps.platform.toLowerCase().includes('windows')
-    : false;
-
   // Set required dimensions based on the operating system
   const requiredDimensions = isWindows
     ? [
@@ -174,9 +169,11 @@ async function getStoragePathsFromCloudWatch(
 
 //this function is used to get the instance OS platform type for CW metrics specific to mem and storage and private IP
 // address for promQL queries
+// Resolves to undefined when EC2 does not find the instance. Any other failure is thrown: guessing the platform makes
+// the caller look for Linux metrics on a Windows instance and delete its memory and storage alarms as unneeded.
 async function getInstanceDetails(
   instanceId: string,
-): Promise<{platform: string | null; privateIP: string | null}> {
+): Promise<{platform: string; privateIP: string} | undefined> {
   try {
     const describeInstancesCommand = new DescribeInstancesCommand({
       InstanceIds: [instanceId],
@@ -218,17 +215,40 @@ async function getInstanceDetails(
         .str('function', 'getInstanceDetails')
         .str('instanceId', instanceId)
         .msg('No reservations found or no instances in reservation');
-      return {platform: null, privateIP: ''};
+      return undefined;
     }
   } catch (error) {
+    if (error instanceof Error && error.name === 'InvalidInstanceID.NotFound') {
+      log
+        .info()
+        .str('function', 'getInstanceDetails')
+        .str('instanceId', instanceId)
+        .msg('Instance not found');
+      return undefined;
+    }
     log
       .error()
       .str('function', 'getInstanceDetails')
       .err(error)
       .str('instanceId', instanceId)
       .msg('Failed to fetch instance details');
-    return {platform: null, privateIP: ''};
+    throw error;
   }
+}
+
+// EC2 is eventually consistent, so DescribeInstances can report a just-launched
+// instance as not found. No later event covers an instance skipped for that, so
+// wait up to 31 seconds before treating it as gone.
+const NOT_FOUND_RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 16000];
+
+async function getActiveInstanceDetails(instanceId: string) {
+  let details = await getInstanceDetails(instanceId);
+  for (const delayMs of NOT_FOUND_RETRY_DELAYS_MS) {
+    if (details) break;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    details = await getInstanceDetails(instanceId);
+  }
+  return details;
 }
 
 export async function createStatusAlarmForInstance(
@@ -373,7 +393,9 @@ async function handleAlarmCreation(
           [{Name: 'InstanceId', Value: instanceId}],
           updatedDefaults,
         );
-        alarms.forEach((alarmName) => alarmsToKeep.add(alarmName));
+        alarms.forEach((alarmName) => {
+          alarmsToKeep.add(alarmName);
+        });
       } else {
         log
           .warn()
@@ -419,6 +441,7 @@ async function handleAlarmCreation(
       const storagePaths = await getStoragePathsFromCloudWatch(
         instanceId,
         resolvedConfig.metricName,
+        isWindows,
       );
 
       if (Object.keys(storagePaths).length > 0) {
@@ -445,7 +468,9 @@ async function handleAlarmCreation(
             resolvedDefaults,
             path,
           );
-          alarms.forEach((alarmName) => alarmsToKeep.add(alarmName));
+          alarms.forEach((alarmName) => {
+            alarmsToKeep.add(alarmName);
+          });
         }
       } else {
         log
@@ -474,7 +499,9 @@ async function handleAlarmCreation(
         [{Name: 'InstanceId', Value: instanceId}],
         updatedDefaults,
       );
-      alarms.forEach((alarmName) => alarmsToKeep.add(alarmName));
+      alarms.forEach((alarmName) => {
+        alarmsToKeep.add(alarmName);
+      });
       break;
     }
   }
@@ -568,9 +595,19 @@ export async function manageActiveEC2InstanceAlarms(
           .str('EC2 instance ID', instanceID)
           .msg('Starting alarm management process');
 
-        const ec2Metadata = await getInstanceDetails(instanceID);
+        const ec2Metadata = await getActiveInstanceDetails(instanceID);
+        if (!ec2Metadata) {
+          // Throwing would fail every instance in the batch over one that is
+          // gone. Its termination event removes the alarms.
+          log
+            .warn()
+            .str('function', 'manageActiveEC2InstanceAlarms')
+            .str('EC2 instance ID', instanceID)
+            .msg('Instance no longer exists. Skipping alarm management');
+          continue;
+        }
 
-        const isWindows = ec2Metadata.platform?.includes('Windows') || false;
+        const isWindows = ec2Metadata.platform.includes('Windows');
         const isAlarmEnabled = tags['autoalarm:enabled'] === 'true';
 
         /*
@@ -814,7 +851,11 @@ export async function manageInactiveInstanceAlarms(
   const CWAlarmsToDelete: string[] = [];
   const prometheusAlarmsToDelete: EC2AlarmManagerArray = [];
   for (const instanceInfo of inactiveInstancesInfoArray) {
-    const ec2MetaData = await getInstanceDetails(instanceInfo.instanceID);
+    // A terminated instance may already be gone; its alarms still need deleting.
+    const ec2MetaData = (await getInstanceDetails(instanceInfo.instanceID)) ?? {
+      platform: null,
+      privateIP: '',
+    };
 
     /*
      * queryPrometheusForService returns a mix of instance IDs and bare private
@@ -876,7 +917,6 @@ export async function manageInactiveInstanceAlarms(
 
 export async function getEC2IdAndState(
   // TODO Fix the use of any
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   event: any,
 ): Promise<{instanceId: string; state: ValidInstanceState}> {
   const instanceId = event.resources[0].split('/').pop();

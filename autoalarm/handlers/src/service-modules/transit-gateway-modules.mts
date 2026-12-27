@@ -1,13 +1,13 @@
-import {EC2Client, DescribeTagsCommand} from '@aws-sdk/client-ec2';
+import {DescribeTagsCommand, EC2Client} from '@aws-sdk/client-ec2';
 import * as logging from '@nr1e/logging';
-import {Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {TRANSIT_GATEWAY_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {TRANSIT_GATEWAY_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('transit-gateway-modules');
 const region = process.env.AWS_REGION;
@@ -22,27 +22,22 @@ const metricConfigs = TRANSIT_GATEWAY_CONFIGS;
 export async function fetchTransitGatewayTags(
   transitGatewayId: string,
 ): Promise<{[key: string]: string}> {
-  return fetchResourceTags(
-    'TGW',
-    transitGatewayId,
-    async () => {
-      const response = await ec2Client.send(
-        new DescribeTagsCommand({
-          Filters: [{Name: 'resource-id', Values: [transitGatewayId]}],
-        }),
-      );
+  return fetchResourceTags('TGW', transitGatewayId, async () => {
+    const response = await ec2Client.send(
+      new DescribeTagsCommand({
+        Filters: [{Name: 'resource-id', Values: [transitGatewayId]}],
+      }),
+    );
 
-      const tags: {[key: string]: string} = {};
-      response.Tags?.forEach((tag) => {
-        if (tag.Key && tag.Value) {
-          tags[tag.Key] = tag.Value;
-        }
-      });
+    const tags: {[key: string]: string} = {};
+    response.Tags?.forEach((tag) => {
+      if (tag.Key && tag.Value) {
+        tags[tag.Key] = tag.Value;
+      }
+    });
 
-      return tags;
-    },
-    'return-empty',
-  );
+    return tags;
+  });
 }
 
 export async function manageTransitGatewayAlarms(
@@ -69,6 +64,9 @@ export async function manageInactiveTransitGatewayAlarms(
       .str('function', 'manageInactiveTransitGatewayAlarms')
       .err(e)
       .msg(`Error deleting Transit Gateway alarms: ${e}`);
+    // Rethrow so the caller fails the record and SQS retries the deletion.
+    // Returning here acknowledges the event and leaves the alarms behind.
+    throw new Error(`Error deleting Transit Gateway alarms: ${e}`);
   }
 }
 
@@ -79,7 +77,6 @@ function extractTransitGatewayNameFromArn(arn: string): string {
 }
 
 export async function parseTransitGatewayEventAndCreateAlarms(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   event: any,
 ): Promise<{
   transitGatewayId: string;

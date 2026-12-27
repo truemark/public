@@ -1,16 +1,16 @@
 import {
-  SQSHandler,
-  SQSEvent,
-  SQSBatchResponse,
-  SQSBatchItemFailure,
-  SQSRecord,
-} from 'aws-lambda';
-import {
   CloudWatchClient,
   SetAlarmStateCommand,
 } from '@aws-sdk/client-cloudwatch';
 import * as logging from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import type {
+  SQSBatchItemFailure,
+  SQSBatchResponse,
+  SQSEvent,
+  SQSHandler,
+  SQSRecord,
+} from 'aws-lambda';
 
 // Retry up to 5 times with linear backoff (100ms + 1s per attempt) instead of
 // hammering the API with constant-delay retries.

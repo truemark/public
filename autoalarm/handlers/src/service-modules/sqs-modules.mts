@@ -1,13 +1,13 @@
-import {SQSClient, ListQueueTagsCommand} from '@aws-sdk/client-sqs';
+import {ListQueueTagsCommand, SQSClient} from '@aws-sdk/client-sqs';
 import * as logging from '@nr1e/logging';
-import {Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {SQS_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {SQS_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('sqs-modules');
 const region = process.env.AWS_REGION;
@@ -74,7 +74,6 @@ function extractQueueName(queueUrl: string): string {
   return parts.at(-1)!;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function parseSQSEventAndCreateAlarms(event: any): Promise<{
   queueUrl: string;
   eventType: string;

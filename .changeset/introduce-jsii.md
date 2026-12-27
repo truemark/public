@@ -22,8 +22,9 @@ jsii restricts what a public API may look like, so this release has breaking cha
   - `DomainName.getPrefix()` / `getZone()` / `getVpcId()` → `prefix` / `zone` / `vpcId`.
   - `SingleEnvApp.getEnvironmentName()` → `environmentName`, `getEnvironmentNameTitleCase()` → `environmentNameTitleCase`.
   - `ParameterReader.getStringValue()` → `stringValue`.
+  - `WebAclBuilder.getRuleGroupsMode()` → `ruleGroupsMode`, `WebAclRuleBuilder.getPriority()` → `rulePriority`.
   - `DistributionBuilder.getOrigins()` / `getBehaviorPaths()` → `origins` / `behaviorPaths`, `BehaviorBuilder.getOrigin()` → `origin`.
-- `DistributionBuilder.build()` and `BehaviorBuilder.build()` → `buildDistributionProps()`.
+- `DistributionBuilder.build()` and `BehaviorBuilder.build()` → `buildDistributionProps()`, and `WebAclBuilder.build()` → `buildWebAclProps()`.
 - Static `DomainName.createCertificate(scope, id, domainNames)` → `DomainName.createCertificateForDomains(...)`. The instance method `createCertificate(scope, opts)` is unchanged.
 - `ExtendedRecordTarget.fromAlias(target, evaluateTargetHealth)` → `ExtendedRecordTarget.fromAliasTarget(...)`.
 - `Collection.registerIndex()` → `_registerIndex()`. It is internal.
@@ -35,6 +36,7 @@ jsii restricts what a public API may look like, so this release has breaking cha
 - `ExtendedApp.account` and `ExtendedApp.region` are typed `string | undefined` to match `Stage`. They are still always set.
 - `CollectionGroup.generation` and `standbyReplicas` are typed as optional to match `ICollectionGroup`. They are still always set.
 - `BundledFunctionProps.isLocalBundlingSupported: () => boolean` is replaced by `localBundlingSupport: ILocalBundlingSupport`, an object with an `isLocalBundlingSupported()` method.
+- `QwikFunctionEdgeProps.configureBehaviors: (context) => void` is replaced by `additionalBehaviors: IQwikFunctionEdgeBehaviors`, an object with a `configureBehaviors(context)` method.
 - `StandardFargateCluster.resolveExecuteCommandConfiguration(scope, props, logGroup?)`: `logGroup` moved to the end.
 - `MetricAlarmBase`, `AlarmsBase` and `AlarmsOptions` are no longer generic. Subclasses of `MetricAlarmBase` receive `MetricAlarmBaseProps` in `createMetric` and `createAlarm`. `criticalAlarmOptions` and `warningAlarmOptions` are declared on `FunctionAlarmsOptions`, `TableAlarmsOptions` and `QueueAlarmsOptions`. The protected `AlarmsBase.props` and `AlarmsBase.toRecord()` are gone.
 - `AlarmHelper.toRecord()` is replaced by the `toAlarmRecord()` function. It and `AlarmFacadeSet` are TypeScript only.

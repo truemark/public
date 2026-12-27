@@ -1,13 +1,13 @@
-import {EC2Client, DescribeTagsCommand} from '@aws-sdk/client-ec2';
+import {DescribeTagsCommand, EC2Client} from '@aws-sdk/client-ec2';
 import * as logging from '@nr1e/logging';
-import {Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {VPN_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {VPN_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('vpn-modules');
 const region = process.env.AWS_REGION;
@@ -22,27 +22,22 @@ const metricConfigs = VPN_CONFIGS;
 export async function fetchVpnTags(
   vpnId: string,
 ): Promise<{[key: string]: string}> {
-  return fetchResourceTags(
-    'VPN',
-    vpnId,
-    async () => {
-      const response = await ec2Client.send(
-        new DescribeTagsCommand({
-          Filters: [{Name: 'resource-id', Values: [vpnId]}],
-        }),
-      );
+  return fetchResourceTags('VPN', vpnId, async () => {
+    const response = await ec2Client.send(
+      new DescribeTagsCommand({
+        Filters: [{Name: 'resource-id', Values: [vpnId]}],
+      }),
+    );
 
-      const tags: {[key: string]: string} = {};
-      response.Tags?.forEach((tag) => {
-        if (tag.Key && tag.Value) {
-          tags[tag.Key] = tag.Value;
-        }
-      });
+    const tags: {[key: string]: string} = {};
+    response.Tags?.forEach((tag) => {
+      if (tag.Key && tag.Value) {
+        tags[tag.Key] = tag.Value;
+      }
+    });
 
-      return tags;
-    },
-    'return-empty',
-  );
+    return tags;
+  });
 }
 
 export async function manageVpnAlarms(vpnId: string, tags: Tag): Promise<void> {
@@ -64,13 +59,13 @@ export async function manageInactiveVpnAlarms(vpnId: string): Promise<void> {
       .str('function', 'manageInactiveVpnAlarms')
       .err(e)
       .msg(`Error deleting VPN alarms: ${e}`);
+    // Rethrow so the caller fails the record and SQS retries the deletion.
+    // Returning here acknowledges the event and leaves the alarms behind.
+    throw new Error(`Error deleting VPN alarms: ${e}`);
   }
 }
 
-export async function parseVpnEventAndCreateAlarms(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  event: any,
-): Promise<{
+export async function parseVpnEventAndCreateAlarms(event: any): Promise<{
   vpnId: string;
   eventType: string;
   tags: Record<string, string>;

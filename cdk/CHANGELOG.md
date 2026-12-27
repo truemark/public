@@ -1,5 +1,188 @@
 # TrueMark CDK Library Changelog
 
+## 2.7.0
+### Minor Changes
+
+- 6abce66: - aws-cloudwatch: `ExtendedAlarm` now sends `okActions` to the alarm's OK actions and
+    `insufficientDataActions` to its insufficient-data actions. Both were added to the alarm
+    actions, so they fired when the alarm went into ALARM and never on OK or INSUFFICIENT_DATA.
+    This also applies to `EstimatedChargesAlarm`, which passes its props to `ExtendedAlarm`.
+    Behaviour change on deploy for any alarm built with `okActions` or
+    `insufficientDataActions`: CloudFormation moves those ARNs from `AlarmActions` to
+    `OKActions` / `InsufficientDataActions` in place (no replacement), so those targets stop
+    receiving ALARM notifications and start receiving the ones they were meant for. Alarms
+    built only with `alarmActions` or the `*Topics` props are unchanged.
+  - aws-sqs: `StandardQueue` takes an optional `contentBasedDeduplication`, for FIFO queues
+    whose producers do not send a deduplication ID. It is applied to the queue, not its dead
+    letter queue, and the constructor throws unless `fifo: true` is also set. Consumers
+    setting it through a `CfnQueue` escape hatch can drop the escape hatch; the template is
+    the same.
+  - aws-sqs: a `StandardQueue` with a dead letter queue carries two alarms on the dead letter
+    queue's visible messages: the `StandardDeadLetterQueue` alarm (>= 1 over one 5-minute
+    period, unnamed, no actions) and the `QueueAlarms` critical alarm
+    (`<prefix>-DLQ-Queue-Message-Count-Max-Critical`, set by
+    `criticalAlarmOptions.deadLetterQueueMaxSize`, sent to the `criticalAlarmOptions` topics
+    and actions). The new `createDeadLetterQueueAlarm: false` keeps only the `QueueAlarms`
+    one. The default is unchanged (both alarms); opting in deletes the dead letter queue's own
+    alarm (logical ID `<id>DlqAlarm…`) and nothing else. The remaining alarm goes to ALARM
+    after 15 minutes by default rather than 5. If you also set `createAlarms: false`, nothing
+    alarms on the dead letter queue; `criticalAlarmOptions.deadLetterQueueMaxSize: -1` removes
+    only the critical depth alarm and leaves any other dead letter queue alarms you configured.
+  - aws-sqs: the `QueueAlarms` alarms on a dead letter queue (`deadLetterQueueMaxSize`,
+    `deadLetterQueueMaxAgeInSeconds` and `deadLetterQueueMaxIncoming`) now treat missing data
+    as not breaching. SQS stops publishing metrics for idle queues, so these alarms could go
+    to INSUFFICIENT_DATA instead of OK. Behaviour change on deploy for every `StandardQueue`
+    and `ExtendedQueue` with a dead letter queue and alarms enabled: `TreatMissingData`
+    changes from `missing` to `notBreaching` in place (no replacement).
+  - aws-monitoring: `treatMissingDataOverride` on `AlarmFacade`, `AlarmFacadeSet` and
+    `AlarmHelper.toRecord` is now applied. It was accepted but ignored.
+  - aws-sqs: `StandardDeadLetterQueue` takes an optional `createAlarm` (default `true`).
+    With `createAlarm: false` it creates no alarm and reading `alarm` throws. `alarm` is
+    still typed `Alarm`.
+
+## 2.6.0
+### Minor Changes
+
+- d8f1392: Add AWS Config constructs in `truemark-cdk-lib/aws-config` (#466).
+  
+  - **`ConformancePack` and `OrganizationConformancePack`** deploy a conformance pack to one account
+    or across an AWS Organization. Set `packName` to one of 15 bundled AWS Labs templates, including
+    HIPAA, PCI DSS 4.0, NIST, CIS, CMMC 2.0 and FedRAMP, or provide your own with `templateBody` or
+    `templateS3Uri`. Bundled templates are pinned, so their rules change only when you upgrade the
+    library. FedRAMP High is two packs, `fedramp-high-part1` and `fedramp-high-part2`; deploy both.
+  - **`ConfigRecorder` and `DeliveryChannel`** turn on AWS Config recording in an account and region.
+    The recorder creates its IAM role unless you pass one. Pass `recorder.role` to the channel to grant
+    it access to the delivery bucket.
+
+## 2.5.0
+### Minor Changes
+
+- c317cb3: Add patterns for Qwik applications, single page applications, GraphQL APIs and browser uploads (#416).
+  
+  - **New `aws-patterns-qwik`**: `QwikFunction` runs a Qwik application on Lambda with a bucket for its static content, and `QwikFunctionEdge` puts CloudFront in front of it. Deploy the function to several regions and each request goes to the nearest one.
+  - **New `aws-patterns-spa`**: `SpaBucket` uploads a built single page application and `SpaEdge` serves it, with an optional second region to fall back to and an optional `/auth/*` origin.
+  - **New `aws-patterns-graph`**: `GraphEdge` puts CloudFront in front of a GraphQL API deployed to one or more regions.
+  - **New `aws-patterns-upload`**: `UploadBucket` takes presigned POST uploads from a browser and `UploadEdge` serves the files.
+  - **`aws-cloudfront`** gains `BestOriginFunction`, a Lambda@Edge function that picks the nearest origin from latency CNAMEs, `ForwardedHostFunction` and `StandardSecurityHeadersPolicy`.
+  - **`aws-dynamodb`** gains `LocalStreamArn`, which looks up the stream ARN of a global table's replica in the stack's own region.
+  - **`BucketDeploymentConfig`** gains `contentType`, and `deploy` on `ExtendedBucket`, `CloudFrontBucketV2` and `WebsiteBucket` now returns the deployments it creates. A subclass that overrides `deploy` must return them too.
+  - **`RedirectFunction` keeps the query string** when it redirects. It used to drop it, so `www.example.com/a?b=c` went to `example.com/a`. This changes every existing distribution that uses it, including through `DomainRedirect`.
+  - The documentation for `BucketDeploymentConfig.prune` said the default is `false`. It has always been `true`, and now says so.
+
+## 2.4.0
+### Minor Changes
+
+- 0892ef0: Add `WebAclBuilder` and `WebAclRuleBuilder` to `aws-wafv2` for building WAFv2 web ACLs with a fluent API (#435).
+  
+  - **`WebAclBuilder` starts with no rules.** Add AWS managed rule groups with methods such as `addCommonRuleSet()`, and your own rules with `rule(name)`.
+  - **`withBaselineRules()`** adds four AWS managed rule groups, a per-IP rate limit and a geo match. All of them only count until you change them. A login rate limit is added only when you pass `loginRateLimit`, and it blocks by default.
+  - **`managedRuleGroupsMode('active')`** enforces every rule group in the web ACL, except rules that set their own override.
+  - **Priorities are assigned in the order rules are added**, around any you set with `priority()`. Duplicate priorities and rule names fail at synth.
+  - **Logging to CloudWatch Logs is on by default.** The log group is retained unless you set `logRemovalPolicy()`. Turn logging off with `enableLogging(false)`.
+
+## 2.3.0
+### Minor Changes
+
+- bf02e46: Create Route53 records for the additional `domainNames` of `StandardApplicationFargateService` (#3).
+  
+  - **`domainNames` now get DNS records.** When `domainZone` is set, an alias A record is created for each name inside that zone. Before this, only `domainName` got one. Names outside `domainZone` are skipped and need their own records.
+  - **Check existing services before upgrading.** If you already create records for `domainNames` yourself, the deployment fails because the records exist. Remove yours first, or set `skipCreateRoute53Records: true` and manage every record yourself, including the one for `domainName`.
+  - **New `domainRecords` property** exposes the created `DomainName` and `ARecord` objects, keyed by domain name.
+  - **`NetworkParameters.publicSubnetIds`** returns the public subnet IDs it was created with. It returned the private subnet IDs. The SSM parameters were always correct.
+
+## 2.2.2
+### Patch Changes
+
+- 72ee85d: Build with TypeScript 7.1. There is no change to the public API or type declarations.
+  
+  - The compiled JavaScript in `truemark-cdk-lib` now uses TypeScript's ES module interop helpers
+    for namespace imports, which TypeScript turns on by default.
+  - The AutoAlarm, AutoLog and AutoState CDK apps run with `tsx` instead of `ts-node`, which does
+    not support TypeScript 7. `ts-node` is no longer a dependency of any package.
+
+## 2.2.1
+### Patch Changes
+
+- b32f339: Fix `StandardDeadLetterQueue` alarms getting stuck in `ALARM` after the queue is emptied.
+  
+  - **The alarm now treats missing data as not breaching** instead of ignoring it. SQS stops
+    publishing metrics for idle queues, so an alarm could hold its last state indefinitely. It now
+    returns to `OK` when the metric stops.
+  - **Existing deployments** will see `TreatMissingData` change from `ignore` to `notBreaching` on the
+    alarm of every `StandardDeadLetterQueue`, including those created by `StandardQueue`. The alarm is
+    updated in place and no code change is needed.
+
+## 2.2.0
+### Minor Changes
+
+- 4b10555: Global secondary indexes on `ExtendedTable`, `ExtendedTableV2`, `StandardTable` and
+  `StandardTableV2` now get throttle alarms and are no longer added to dashboards by default.
+  
+  **Behavior change — indexes leave the dashboards.** Each monitored index used to add four
+  widgets to every dashboard it was on. CloudWatch rejects a dashboard with more than 500 widgets
+  (`"/widgets" Should NOT have more than 500 items`), so a stack with many tables and indexes
+  failed to deploy once `ExtendedTableV2` began monitoring indexes in 1.32.0. On upgrade the index
+  widgets are removed from existing dashboards; the table's own widgets stay. Set the new
+  `addGlobalSecondaryIndexesToDashboards: true` on a table to keep them:
+  
+  ```ts
+  new StandardTableV2(this, 'Core', {
+    globalSecondaryIndexes: 5,
+    addGlobalSecondaryIndexesToDashboards: true,
+  });
+  ```
+  
+  **Behavior change — two new alarms per index.** Every index now gets a read-throttle and a
+  write-throttle alarm, named `<prefix>-<table>-<index name>-<hash>-Read-Throttled-Events-Critical`
+  (and `-Write-`), where `<table>` is whatever the table's own alarms use: its explicit `tableName`
+  when it has one, otherwise its construct id. `<hash>` is eight hex characters derived from the
+  table's construct path and the index name; it keeps index `Gs1` on a table named `Orders` from
+  colliding with the alarms of a table named `Orders-Gs1`, and changes only if the table moves in
+  the construct tree. When the whole name would pass CloudWatch's 255-character limit, the table
+  and index names in it are cut to fit and the hash keeps the cut names distinct.
+  A `MonitoringFacade` whose alarm name prefix is longer than 212 characters leaves no room for an
+  index alarm name at all, and synthesis fails with an error saying how much to shorten it by.
+  An index whose name is a token (a `CfnParameter` or an imported value) gets alarms named
+  `<prefix>-<table>-<hash>-…`, without the index name.
+  They use the table's existing `maxReadThrottledEventsCount` and
+  `maxWriteThrottledEventsCount` thresholds — critical at more than 0 by default — and the same
+  notification topics and actions as the table's alarms. Expect two additional
+  `AWS::CloudWatch::Alarm` resources per index on the next deploy, which counts toward the
+  500-resource limit of a stack. `createAlarms: false` still turns off all monitoring for a table,
+  its indexes included.
+  
+  `StandardTableProps` now extends `TableAlarmsOptions`, so `StandardTable` accepts
+  `addGlobalSecondaryIndexesToDashboards` along with the other alarm options (`createAlarms`,
+  `criticalAlarmOptions`, `warningAlarmOptions`, the `addTo*Dashboard` flags), as `StandardTableV2`
+  already did. Previously these were rejected by the type even though the constructor passed them
+  through.
+  
+  Also fixed: `StandardTable` registered each index for monitoring twice, which duplicated its
+  dashboard widgets.
+
+## 2.1.0
+### Minor Changes
+
+- b35862c: Add `ExtendedVpc` to `aws-vpc` and rebuild `StandardNetwork` on it.
+  
+  - **New `ExtendedVpc` construct** — an extension of `aws-cdk-lib`'s `Vpc` for VPCs whose subnet
+    layout is your own, rather than the multi-tier one `StandardNetwork` prescribes. It adds
+    `subnetGroupTags` (tags applied to every subnet in a named group, e.g. load balancer discovery
+    tags for EKS, rejecting a group name the VPC does not have), `createS3Endpoint` and
+    `createDynamoDbEndpoint` (gateway endpoints attached to all non-public subnet groups by
+    default, or to `gatewayEndpointSubnets` when given), and the `subnetGroupNames`,
+    `hasSubnetGroup()` and `subnetGroupIds()` helpers — the last returning `undefined` for a
+    missing group where `selectSubnets` throws. Both endpoints are off by default and exposed as
+    `s3GatewayEndpoint` and `dynamoDbGatewayEndpoint`.
+  - **`StandardNetwork` now builds its VPC with `ExtendedVpc`** and keeps its own opinions: the
+    terraform-style subnet sizing, address space validation, CloudFormation outputs and SSM
+    parameters. Its `vpc` property is typed `ExtendedVpc` instead of `Vpc`, which is additive —
+    `ExtendedVpc` extends `Vpc`, so existing code reading `network.vpc` keeps working.
+  
+  No change to what `StandardNetwork` synthesizes: construct IDs are unchanged and rendered
+  templates were diffed as identical across the default layout, single and multi NAT, the NAT
+  instance, IPv6 dual-stack, per-group subnet tags, redshift, and endpoints disabled.
+
 ## 2.0.0
 ### Major Changes
 

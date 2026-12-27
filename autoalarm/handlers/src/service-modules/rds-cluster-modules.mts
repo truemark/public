@@ -1,14 +1,14 @@
-import {RDSClient, DescribeDBClustersCommand} from '@aws-sdk/client-rds';
+import {DescribeDBClustersCommand, RDSClient} from '@aws-sdk/client-rds';
 import * as logging from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
-import {Tag} from '../types/index.mjs';
+import {RDS_CLUSTER_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   findArnInEvent,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {RDS_CLUSTER_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('rds-modules');
 const region = process.env.AWS_REGION;
@@ -69,6 +69,9 @@ export async function manageInactiveRDSClusterAlarms(
       .str('function', 'manageInactiveRDSClusterAlarms')
       .err(e)
       .msg(`Error deleting RDS alarms: ${e}`);
+    // Rethrow so the caller fails the record and SQS retries the deletion.
+    // Returning here acknowledges the event and leaves the alarms behind.
+    throw new Error(`Error deleting RDS alarms: ${e}`);
   }
 }
 
@@ -92,7 +95,6 @@ function extractRDSClusterIdFromArn(arn: string): string {
  * Searches the provided object for the first occurrence of an RDS ARN.
  * Logs an error and returns an empty string if no valid RDS ARN can be found.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function findRDSClusterArn(eventObj: Record<string, any>): string {
   return findArnInEvent(eventObj, 'arn:aws:rds');
 }
@@ -150,7 +152,6 @@ async function getARNFromResourceId(arn: string) {
 }
 
 export async function parseRDSClusterEventAndCreateAlarms(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   event: Record<string, any>,
 ): Promise<{
   dbClusterId: string;

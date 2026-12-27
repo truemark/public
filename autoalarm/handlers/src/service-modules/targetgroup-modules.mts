@@ -1,20 +1,20 @@
 import {
-  ElasticLoadBalancingV2Client,
   DescribeTagsCommand,
   DescribeTargetGroupsCommand,
-  DescribeTargetGroupsCommandOutput,
+  type DescribeTargetGroupsCommandOutput,
+  ElasticLoadBalancingV2Client,
   TargetGroupNotFoundException,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
+import * as arnparser from '@aws-sdk/util-arn-parser';
 import * as logging from '@nr1e/logging';
-import {Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {TARGET_GROUP_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import * as arnparser from '@aws-sdk/util-arn-parser';
-import {TARGET_GROUP_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('targetgroup-modules');
 const region = process.env.AWS_REGION;
@@ -28,28 +28,23 @@ const elbClient: ElasticLoadBalancingV2Client =
 const metricConfigs = TARGET_GROUP_CONFIGS;
 
 export async function fetchTGTags(targetGroupArn: string): Promise<Tag> {
-  return fetchResourceTags(
-    'TG',
-    targetGroupArn,
-    async () => {
-      const command = new DescribeTagsCommand({
-        ResourceArns: [targetGroupArn],
-      });
-      const response = await elbClient.send(command);
-      const tags: Tag = {};
+  return fetchResourceTags('TG', targetGroupArn, async () => {
+    const command = new DescribeTagsCommand({
+      ResourceArns: [targetGroupArn],
+    });
+    const response = await elbClient.send(command);
+    const tags: Tag = {};
 
-      response.TagDescriptions?.forEach((tagDescription) => {
-        tagDescription.Tags?.forEach((tag) => {
-          if (tag.Key && tag.Value) {
-            tags[tag.Key] = tag.Value;
-          }
-        });
+    response.TagDescriptions?.forEach((tagDescription) => {
+      tagDescription.Tags?.forEach((tag) => {
+        if (tag.Key && tag.Value) {
+          tags[tag.Key] = tag.Value;
+        }
       });
+    });
 
-      return tags;
-    },
-    'return-empty',
-  );
+    return tags;
+  });
 }
 
 async function manageTGAlarms(
@@ -99,7 +94,6 @@ export async function manageInactiveTGAlarms(targetGroupName: string) {
 }
 
 // TODO Fix the use of any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function parseTGEventAndCreateAlarms(event: any): Promise<{
   targetGroupArn: string;
   eventType: string;
@@ -136,15 +130,7 @@ export async function parseTGEventAndCreateAlarms(event: any): Promise<{
             .str('targetGroupArn', targetGroupArn)
             .str('requestId', event.detail.requestID)
             .msg('Processing CreateTargetGroup event');
-          if (targetGroupArn) {
-            tags = await fetchTGTags(targetGroupArn);
-            log
-              .info()
-              .str('function', 'parseTGEventAndCreateAlarms')
-              .str('targetGroupArn', targetGroupArn)
-              .str('tags', JSON.stringify(tags))
-              .msg('Fetched tags for new target group');
-          } else {
+          if (!targetGroupArn) {
             log
               .warn()
               .str('function', 'parseTGEventAndCreateAlarms')
@@ -247,13 +233,21 @@ export async function parseTGEventAndCreateAlarms(event: any): Promise<{
       .err(e)
       .str('targetGroupArn', targetGroupArn)
       .msg('Error fetching target group.');
-    return {targetGroupArn, eventType, tags};
+    // Rethrow so the record is retried instead of acknowledged with the
+    // target group's alarms unmanaged.
+    throw e;
+  }
+
+  // Looked up only after the check above, so a target group deleted before
+  // its create event was processed is skipped instead of failing the record.
+  if (eventType === 'Create') {
+    tags = await fetchTGTags(targetGroupArn);
   }
 
   /**
    * initialize load balancer ARN var to be used to filter through TGs that do not have a load balancer associated with them.
    */
-  let loadBalancerArn: string | undefined = undefined;
+  let loadBalancerArn: string | undefined;
 
   if (response.TargetGroups && response.TargetGroups.length > 0) {
     const loadBalancerArns = response.TargetGroups[0].LoadBalancerArns;

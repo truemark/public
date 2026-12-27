@@ -1,33 +1,33 @@
 import {
   CloudWatchClient,
+  type Tag as CloudWatchTag,
   ComparisonOperator,
   DeleteAlarmsCommand,
   DeleteAnomalyDetectorCommand,
   DescribeAlarmsCommand,
-  DescribeAlarmsCommandOutput,
-  MetricAlarm,
+  type DescribeAlarmsCommandOutput,
+  type MetricAlarm,
+  type MetricDataQuery,
   PutAnomalyDetectorCommand,
-  PutAnomalyDetectorCommandInput,
+  type PutAnomalyDetectorCommandInput,
   PutMetricAlarmCommand,
-  PutMetricAlarmCommandInput,
-  Statistic,
-  MetricDataQuery,
-  Tag as CloudWatchTag,
+  type PutMetricAlarmCommandInput,
+  ResourceNotFound,
+  type Statistic,
   TagResourceCommand,
 } from '@aws-sdk/client-cloudwatch';
 import {
   GetResourcesCommand,
-  GetResourcesCommandOutput,
+  type GetResourcesCommandOutput,
   ResourceGroupsTaggingAPIClient,
 } from '@aws-sdk/client-resource-groups-tagging-api';
-
-import {
-  MetricAlarmConfig,
-  MetricAlarmOptions,
-  AlarmClassification,
-} from '../../types/index.mjs';
-import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import * as logging from '@nr1e/logging';
+import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {
+  AlarmClassification,
+  type MetricAlarmConfig,
+  type MetricAlarmOptions,
+} from '../../types/index.mjs';
 
 const retryStrategy = new ConfiguredRetryStrategy(20);
 const log = logging.getLogger('alarm-tools');
@@ -182,7 +182,7 @@ export async function getAlarmsByIdentityTags(
   }
 
   const alarmNames: string[] = [];
-  let paginationToken: string | undefined = undefined;
+  let paginationToken: string | undefined;
 
   try {
     do {
@@ -457,12 +457,26 @@ export async function deleteAlarm(alarmName: string) {
       .str('AlarmName', alarmName)
       .msg('Successfully deleted alarm');
   } catch (e) {
+    // This is called for alarms that may never have been created (a config
+    // with no threshold for a classification), so an alarm that is already
+    // gone is the wanted end state, not a failure.
+    if (e instanceof ResourceNotFound) {
+      log
+        .info()
+        .str('function', 'deleteAlarm')
+        .str('AlarmName', alarmName)
+        .msg('Alarm does not exist. Nothing to delete');
+      return;
+    }
     log
       .error()
       .str('function', 'deleteAlarm')
       .str('AlarmName', alarmName)
       .err(e)
       .msg('Error deleting alarm');
+    // Rethrow so callers can fail the record instead of acknowledging the
+    // event with the alarm still in place.
+    throw e;
   }
 }
 
@@ -1003,7 +1017,7 @@ export async function getCWAlarmsForInstance(
       `getCWAlarmsForInstance called with empty identifier for service ${serviceName}`,
     );
   }
-  let nextToken: string | undefined = undefined;
+  let nextToken: string | undefined;
   const activeAutoAlarms: MetricAlarm[] = [];
   let hasMorePages = true;
 

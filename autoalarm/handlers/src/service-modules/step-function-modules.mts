@@ -1,13 +1,13 @@
-import {SFNClient, ListTagsForResourceCommand} from '@aws-sdk/client-sfn';
+import {ListTagsForResourceCommand, SFNClient} from '@aws-sdk/client-sfn';
 import * as logging from '@nr1e/logging';
-import {Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {STEP_FUNCTION_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {STEP_FUNCTION_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('step-function-modules');
 const region = process.env.AWS_REGION;
@@ -20,26 +20,21 @@ const sfnClient: SFNClient = new SFNClient({
 const metricConfigs = STEP_FUNCTION_CONFIGS;
 
 export async function fetchSFNTags(sfnArn: string): Promise<Tag> {
-  return fetchResourceTags(
-    'SFN',
-    sfnArn,
-    async () => {
-      const command = new ListTagsForResourceCommand({
-        resourceArn: sfnArn,
-      });
-      const response = await sfnClient.send(command);
-      const tags: Tag = {};
+  return fetchResourceTags('SFN', sfnArn, async () => {
+    const command = new ListTagsForResourceCommand({
+      resourceArn: sfnArn,
+    });
+    const response = await sfnClient.send(command);
+    const tags: Tag = {};
 
-      response.tags?.forEach((tag) => {
-        if (tag.key && tag.value) {
-          tags[tag.key] = tag.value;
-        }
-      });
+    response.tags?.forEach((tag) => {
+      if (tag.key && tag.value) {
+        tags[tag.key] = tag.value;
+      }
+    });
 
-      return tags;
-    },
-    'return-empty',
-  );
+    return tags;
+  });
 }
 
 async function checkAndManageSFNStatusAlarms(
@@ -64,11 +59,13 @@ export async function manageInactiveSFNAlarms(sfnArn: string): Promise<void> {
       .str('function', 'manageInactiveSFNAlarms')
       .err(e)
       .msg(`Error deleting SFN alarms: ${e}`);
+    // Rethrow so the caller fails the record and SQS retries the deletion.
+    // Returning here acknowledges the event and leaves the alarms behind.
+    throw new Error(`Error deleting SFN alarms: ${e}`);
   }
 }
 
 export async function parseSFNEventAndCreateAlarms(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   event: Record<string, any>,
 ): Promise<{
   sfnArn: string;
