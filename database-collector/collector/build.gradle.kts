@@ -35,7 +35,7 @@ dependencies {
     implementation("software.amazon.awssdk:ssm")
     implementation("software.amazon.awssdk:url-connection-client")
 
-    implementation(platform("com.fasterxml.jackson:jackson-bom:2.23.0"))
+    implementation(platform("com.fasterxml.jackson:jackson-bom:2.23.1"))
     implementation("com.fasterxml.jackson.core:jackson-databind")
     implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
 
