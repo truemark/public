@@ -1,5 +1,5 @@
 import {CloudWatchClient} from '@aws-sdk/client-cloudwatch';
-import {EC2Client} from '@aws-sdk/client-ec2';
+import {type DescribeInstancesCommand, EC2Client} from '@aws-sdk/client-ec2';
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
 import {
   getCWAlarmsForInstance,
@@ -28,6 +28,10 @@ const INSTANCE = {
   state: ValidInstanceState.Running,
 };
 
+const LINUX_INSTANCE = {
+  Reservations: [{Instances: [{PlatformDetails: 'Linux/UNIX'}]}],
+};
+
 let describeInstances: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
@@ -46,6 +50,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -86,21 +91,42 @@ describe('manageActiveEC2InstanceAlarms', () => {
   });
 
   test('skips an instance that no longer exists and still handles the rest', async () => {
-    describeInstances
-      .mockRejectedValueOnce(notFound() as never)
-      .mockResolvedValue({
-        Reservations: [{Instances: [{PlatformDetails: 'Linux/UNIX'}]}],
-      } as never);
+    vi.useFakeTimers();
+    describeInstances.mockImplementation((async (
+      command: DescribeInstancesCommand,
+    ) => {
+      if (command.input.InstanceIds?.includes('i-gone')) throw notFound();
+      return LINUX_INSTANCE;
+    }) as never);
 
-    await manageActiveEC2InstanceAlarms([
+    const done = manageActiveEC2InstanceAlarms([
       {...INSTANCE, instanceID: 'i-gone'},
       INSTANCE,
     ]);
+    await vi.runAllTimersAsync();
+    await done;
 
     const instanceIds = vi
       .mocked(handleStaticAlarms)
       .mock.calls.map((call) => call[2]);
     expect(new Set(instanceIds)).toEqual(new Set(['i-1']));
+  });
+});
+
+describe('a just-launched instance EC2 does not report yet', () => {
+  test('gets its alarms once EC2 reports it', async () => {
+    vi.useFakeTimers();
+    describeInstances
+      .mockRejectedValueOnce(notFound() as never)
+      .mockResolvedValueOnce({Reservations: []} as never)
+      .mockResolvedValue(LINUX_INSTANCE as never);
+
+    const done = manageActiveEC2InstanceAlarms([INSTANCE]);
+    await vi.runAllTimersAsync();
+    await done;
+
+    expect(describeInstances).toHaveBeenCalledTimes(3);
+    expect(handleStaticAlarms).toHaveBeenCalled();
   });
 });
 

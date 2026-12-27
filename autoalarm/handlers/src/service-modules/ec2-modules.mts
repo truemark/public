@@ -169,7 +169,7 @@ async function getStoragePathsFromCloudWatch(
 
 //this function is used to get the instance OS platform type for CW metrics specific to mem and storage and private IP
 // address for promQL queries
-// Resolves to undefined when the instance no longer exists. Any other failure is thrown: guessing the platform makes
+// Resolves to undefined when EC2 does not find the instance. Any other failure is thrown: guessing the platform makes
 // the caller look for Linux metrics on a Windows instance and delete its memory and storage alarms as unneeded.
 async function getInstanceDetails(
   instanceId: string,
@@ -223,7 +223,7 @@ async function getInstanceDetails(
         .info()
         .str('function', 'getInstanceDetails')
         .str('instanceId', instanceId)
-        .msg('Instance does not exist');
+        .msg('Instance not found');
       return undefined;
     }
     log
@@ -234,6 +234,21 @@ async function getInstanceDetails(
       .msg('Failed to fetch instance details');
     throw error;
   }
+}
+
+// EC2 is eventually consistent, so DescribeInstances can report a just-launched
+// instance as not found. No later event covers an instance skipped for that, so
+// wait up to 31 seconds before treating it as gone.
+const NOT_FOUND_RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 16000];
+
+async function getActiveInstanceDetails(instanceId: string) {
+  let details = await getInstanceDetails(instanceId);
+  for (const delayMs of NOT_FOUND_RETRY_DELAYS_MS) {
+    if (details) break;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    details = await getInstanceDetails(instanceId);
+  }
+  return details;
 }
 
 export async function createStatusAlarmForInstance(
@@ -580,7 +595,7 @@ export async function manageActiveEC2InstanceAlarms(
           .str('EC2 instance ID', instanceID)
           .msg('Starting alarm management process');
 
-        const ec2Metadata = await getInstanceDetails(instanceID);
+        const ec2Metadata = await getActiveInstanceDetails(instanceID);
         if (!ec2Metadata) {
           // Throwing would fail every instance in the batch over one that is
           // gone. Its termination event removes the alarms.
