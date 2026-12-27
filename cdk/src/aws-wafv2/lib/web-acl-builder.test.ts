@@ -131,6 +131,17 @@ test('Directly constructed rules are included once', () => {
   expect(priorities(builder)).toEqual({Direct: 0});
 });
 
+test('Generated rule IDs do not collide with directly constructed rules', () => {
+  const builder = newBuilder();
+  for (const id of ['Rule1', 'GeneratedRule2']) {
+    new WebAclRuleBuilder(builder, id).name(id).geoMatchRule(['US']);
+  }
+  builder.rule('Other').geoMatchRule(['CA']);
+  builder.rule('Another').geoMatchRule(['MX']);
+  new WebAclRuleBuilder(builder, 'Rule0').name('Rule0').geoMatchRule(['US']);
+  expect(rulesOf(builder)).toHaveLength(5);
+});
+
 test('Actions must match the statement type', () => {
   const group = newBuilder();
   group

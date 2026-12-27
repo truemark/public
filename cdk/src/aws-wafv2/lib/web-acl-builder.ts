@@ -427,7 +427,12 @@ export class WebAclBuilder extends ExtendedConstruct {
    * Creates a new custom rule builder.
    */
   rule(name: string): WebAclRuleBuilder {
-    return new WebAclRuleBuilder(this, `Rule${this.rules.length}`).name(name);
+    // Rules constructed directly choose their own IDs, which may match these.
+    let index = this.rules.length;
+    while (this.node.tryFindChild(`GeneratedRule${index}`) !== undefined) {
+      index++;
+    }
+    return new WebAclRuleBuilder(this, `GeneratedRule${index}`).name(name);
   }
 
   /**
