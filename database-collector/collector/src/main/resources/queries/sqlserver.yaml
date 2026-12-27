@@ -24,10 +24,15 @@
   metrics:
     - {column: sessions, name: Sessions, unit: Count}
 
-# @@MAX_CONNECTIONS is the "user connections" setting, 32767 when left at 0 (unlimited).
+# "user connections" is 0 when left unlimited; @@MAX_CONNECTIONS, the most the server supports, then
+# applies. On its own it would hide a lower configured limit.
 - name: connections
   sql: |
-    SELECT count(*) * 100.0 / @@MAX_CONNECTIONS AS used_percent
+    SELECT count(*) * 100.0 / (
+      SELECT coalesce(nullif(cast(value_in_use AS int), 0), @@MAX_CONNECTIONS)
+      FROM sys.configurations
+      WHERE name = 'user connections'
+    ) AS used_percent
     FROM sys.dm_exec_sessions
     WHERE is_user_process = 1
   metrics:

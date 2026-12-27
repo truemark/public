@@ -4,6 +4,9 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -82,12 +85,15 @@ public class Collector {
    * metric and a log line, not thrown, and so is a secret that cannot be read. Only an event or
    * secret that does not describe a database throws.
    *
+   * @param event see {@link TargetResolver}; its optional {@code scheduledTime} (ISO 8601) decides
+   *     which queries are due
    * @param deadlineMillis time, on the collector's clock, by which the collection must be done.
    *     Queries are given less time, or skipped and counted as errors, so that the collector's own
    *     metrics are still written before it.
    */
   public Result collect(Map<String, Object> event, long deadlineMillis) {
     long started = clock.millis();
+    long epochMinute = epochMinute(event, started);
     TargetResolver.Resolved resolved;
     try {
       resolved = resolver.resolve(event);
@@ -123,11 +129,10 @@ public class Collector {
     int succeeded = 0;
     int failed = 0;
     boolean broken = false;
-    // Rounded rather than truncated: a schedule that fires a little before the minute would
-    // otherwise count as the previous minute and skip queries due this one.
-    long epochMinute = (started + 30_000) / 60_000;
     List<QueryDefinition> candidates = new ArrayList<>(queries.apply(target.engine()));
-    QuerySets.Loaded custom = querySets.get(target.id());
+    QuerySets.Loaded custom =
+        querySets.get(
+            target.id(), Duration.ofMillis(deadlineMillis - RESERVED_MILLIS - clock.millis()));
     candidates.addAll(custom.queries());
     for (QuerySets.Problem problem : custom.problems()) {
       failed++;
@@ -176,6 +181,22 @@ public class Collector {
     self.put("CollectMillis", (double) (clock.millis() - started));
     writeSelf(started, target, self);
     return new Result(target.id(), true, succeeded, failed);
+  }
+
+  /**
+   * The minute this collection is for, counted from the epoch. EventBridge Scheduler may invoke at
+   * any second of the scheduled minute, so going by the clock could skip a query or run it twice.
+   */
+  private static long epochMinute(Map<String, Object> event, long started) {
+    Object scheduledTime = event.get("scheduledTime");
+    if (scheduledTime == null) {
+      return (started + 30_000) / 60_000;
+    }
+    try {
+      return Instant.parse(scheduledTime.toString()).getEpochSecond() / 60;
+    } catch (DateTimeException e) {
+      throw new IllegalArgumentException("Invalid scheduledTime: " + scheduledTime);
+    }
   }
 
   /** Logs a query, or set of them, that produced no metrics, and counts it as a metric. */

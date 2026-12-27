@@ -62,8 +62,8 @@ public class QueryRunner {
           Map<String, String> dimensions = new LinkedHashMap<>();
           for (String dimension : query.dimensions()) {
             String value = result.getString(dimension);
-            // CloudWatch rejects an empty dimension value.
-            dimensions.put(dimension, value == null ? "null" : value);
+            // CloudWatch rejects a dimension value that is empty or only whitespace.
+            dimensions.put(dimension, value == null || value.isBlank() ? "null" : value);
           }
           Map<String, Double> values = new LinkedHashMap<>();
           for (QueryDefinition.Metric metric : query.metrics()) {

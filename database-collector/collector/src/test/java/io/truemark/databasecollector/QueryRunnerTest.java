@@ -38,6 +38,22 @@ class QueryRunnerTest {
   }
 
   @Test
+  void reportsBlankDimensionAsNonEmptyValue() throws Exception {
+    QueryDefinition blank =
+        new QueryDefinition(
+            "q",
+            "SELECT * FROM (VALUES ('', 1), ('  ', 2)) AS t(\"Name\", n)",
+            1,
+            QUERY.dimensions(),
+            QUERY.metrics());
+    try (Connection connection = h2()) {
+      for (QueryRunner.Row row : new QueryRunner(100).run(connection, blank, 5).rows()) {
+        assertEquals(Map.of("Name", "null"), row.dimensions());
+      }
+    }
+  }
+
+  @Test
   void doesNotReportTruncationWhenResultFillsTheLimitExactly() throws Exception {
     try (Connection connection = h2()) {
       QueryRunner.Result result = new QueryRunner(2).run(connection, QUERY, 5);

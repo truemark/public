@@ -94,7 +94,7 @@ public class Handler implements RequestHandler<Map<String, Object>, Collector.Re
               .httpClient(UrlConnectionHttpClient.create())
               .overrideConfiguration(Handler::timeouts)
               .build();
-      fetcher = (targetId, limit) -> fetchFromSsm(ssm, prefix + targetId, limit);
+      fetcher = (targetId, limit, budget) -> fetchFromSsm(ssm, prefix + targetId, limit, budget);
     }
     querySets =
         new QuerySets(fetcher, QUERY_SET_TTL, QUERY_SET_FAILURE_TTL, MAX_QUERY_SET_TARGETS, clock);
@@ -150,15 +150,33 @@ public class Handler implements RequestHandler<Map<String, Object>, Collector.Re
     config.apiCallAttemptTimeout(AWS_ATTEMPT_TIMEOUT).apiCallTimeout(AWS_CALL_TIMEOUT);
   }
 
-  /** Reads every parameter under a path, at any depth, naming each relative to the path. */
-  private static List<QuerySets.Parameter> fetchFromSsm(SsmClient ssm, String path, int limit) {
+  /**
+   * Reads every parameter under a path, at any depth, naming each relative to the path.
+   *
+   * @param budget time for all pages together, further limited to {@link #AWS_CALL_TIMEOUT} so that
+   *     slow reads leave time for the queries
+   */
+  static List<QuerySets.Parameter> fetchFromSsm(
+      SsmClient ssm, String path, int limit, Duration budget) {
+    long deadline = System.nanoTime() + min(budget, AWS_CALL_TIMEOUT).toNanos();
     List<QuerySets.Parameter> parameters = new ArrayList<>();
     String nextToken = null;
     do {
       String token = nextToken;
+      Duration remaining = Duration.ofNanos(deadline - System.nanoTime());
+      if (!remaining.isPositive()) {
+        throw new IllegalStateException("Out of time");
+      }
       GetParametersByPathResponse page =
           ssm.getParametersByPath(r ->
-              r.path(path).recursive(true).withDecryption(true).maxResults(10).nextToken(token));
+              r.path(path)
+                  .recursive(true)
+                  .withDecryption(true)
+                  .maxResults(10)
+                  .nextToken(token)
+                  .overrideConfiguration(o ->
+                      o.apiCallTimeout(remaining)
+                          .apiCallAttemptTimeout(min(remaining, AWS_ATTEMPT_TIMEOUT))));
       for (Parameter parameter : page.parameters()) {
         parameters.add(
             new QuerySets.Parameter(
@@ -170,6 +188,10 @@ public class Handler implements RequestHandler<Map<String, Object>, Collector.Re
       nextToken = page.nextToken();
     } while (nextToken != null);
     return parameters;
+  }
+
+  private static Duration min(Duration a, Duration b) {
+    return a.compareTo(b) < 0 ? a : b;
   }
 
   private static String blankToNull(String value) {

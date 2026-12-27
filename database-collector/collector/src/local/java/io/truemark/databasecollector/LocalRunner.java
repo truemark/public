@@ -179,7 +179,7 @@ public final class LocalRunner {
     }
     // The config is only read at start, so there is nothing newer to fetch later.
     return new QuerySets(
-        (targetId, limit) -> byTarget.getOrDefault(targetId, List.of()),
+        (targetId, limit, budget) -> byTarget.getOrDefault(targetId, List.of()),
         Duration.ofDays(1),
         Duration.ofDays(1),
         100,

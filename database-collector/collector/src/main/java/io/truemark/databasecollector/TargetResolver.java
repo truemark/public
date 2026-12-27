@@ -24,6 +24,7 @@ import java.util.regex.Pattern;
  *   <li>{@code port}, {@code database} (default to the engine's defaults)
  *   <li>{@code username} (required for IAM authentication)
  *   <li>{@code tls}: {@code verify} (default), {@code encrypt} or {@code off}
+ *   <li>{@code scheduledTime} is read by {@link Collector}, not here
  * </ul>
  */
 public class TargetResolver {

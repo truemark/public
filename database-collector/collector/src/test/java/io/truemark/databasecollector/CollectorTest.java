@@ -2,6 +2,7 @@ package io.truemark.databasecollector;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -15,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -307,7 +309,7 @@ class CollectorTest {
   }
 
   @Test
-  void roundsToTheNearestMinute() {
+  void roundsToTheNearestMinuteWithoutAScheduledTime() {
     // Epoch minute 1442 is divisible by 7, so the "skipped" query is due in it and not after it.
     Clock due = Clock.offset(CLOCK, Duration.ofMinutes(2));
     Clock early = Clock.offset(due, Duration.ofSeconds(-1));
@@ -324,12 +326,44 @@ class CollectorTest {
   }
 
   @Test
+  void picksDueQueriesByTheScheduledTime() {
+    // Epoch minute 1442 is the one the "skipped" query is due in, however late the invocation is.
+    Clock due = Clock.offset(CLOCK, Duration.ofMinutes(2));
+    Clock late = Clock.offset(due, Duration.ofSeconds(59));
+    Map<String, Object> event = new HashMap<>(EVENT);
+
+    event.put("scheduledTime", due.instant().toString());
+    assertEquals(
+        2,
+        collector(h2(), QUERIES, late, new QueryRunner(100))
+            .collect(event, late.millis() + 50_000)
+            .queries());
+
+    event.put("scheduledTime", CLOCK.instant().plusSeconds(60).toString());
+    assertEquals(
+        1,
+        collector(h2(), QUERIES, due, new QueryRunner(100))
+            .collect(event, due.millis() + 50_000)
+            .queries());
+  }
+
+  @Test
+  void rejectsAnInvalidScheduledTime() {
+    Map<String, Object> event = new HashMap<>(EVENT);
+    event.put("scheduledTime", "yesterday");
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> collector("Test", h2(), QUERIES).collect(event, DEADLINE));
+  }
+
+  @Test
   void runsCustomQueriesKeptForTheTarget() throws Exception {
     List<String> asked = new ArrayList<>();
     querySets =
         new QuerySets(
-            (targetId, limit) -> {
-              asked.add(targetId);
+            (targetId, limit, budget) -> {
+              asked.add(targetId + " " + budget.toSeconds());
               return List.of(
                   new QuerySets.Parameter(
                       "orders",
@@ -351,7 +385,7 @@ class CollectorTest {
     // Epoch minute 1440 is not divisible by 7, so only the first custom query is due.
     Collector.Result result = collector("Test", h2(), QUERIES).collect(EVENT, DEADLINE);
 
-    assertEquals(List.of("db1"), asked);
+    assertEquals(List.of("db1 48"), asked);
     assertEquals(new Collector.Result("db1", true, 2, 0), result);
     JsonNode custom = json().stream().filter(line -> line.has("Seven")).findFirst().orElseThrow();
     assertEquals("orders/every_minute", custom.get("Query").asText());
@@ -366,7 +400,7 @@ class CollectorTest {
   void reportsEachBrokenCustomQueryAsAMetricAndKeepsGoing() throws Exception {
     querySets =
         new QuerySets(
-            (targetId, limit) ->
+            (targetId, limit, budget) ->
                 List.of(
                     new QuerySets.Parameter(
                         "orders",
@@ -422,7 +456,7 @@ class CollectorTest {
   void reportsUnreadableParametersAndKeepsGoing() throws Exception {
     querySets =
         new QuerySets(
-            (targetId, limit) -> {
+            (targetId, limit, budget) -> {
               throw new IllegalStateException("AccessDeniedException");
             },
             Duration.ofMinutes(5),

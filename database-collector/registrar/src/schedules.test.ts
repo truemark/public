@@ -130,7 +130,7 @@ test('scheduleRequest runs every minute and never retries', () => {
     Target: {
       Arn: settings.collectorArn,
       RoleArn: settings.roleArn,
-      Input: '{"id":"orders"}',
+      Input: '{"id":"orders","scheduledTime":"<aws.scheduler.scheduled-time>"}',
       RetryPolicy: {MaximumRetryAttempts: 0, MaximumEventAgeInSeconds: 60},
       DeadLetterConfig: {Arn: settings.deadLetterQueueArn},
     },

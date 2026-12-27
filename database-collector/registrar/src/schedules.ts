@@ -57,15 +57,20 @@ export function scheduleRequest(
     Name: target.scheduleName,
     GroupName: settings.groupName,
     Description: target.resourceArn,
-    // cron fires near second 0, which the collector's rounding of timestamps
-    // to the minute relies on; rate(1 minute) drifts within the minute.
+    // cron keeps the scheduled times on whole minutes, which decide the
+    // queries that are due; rate(1 minute) counts from the creation time.
     ScheduleExpression: 'cron(* * * * ? *)',
     State: 'ENABLED',
     FlexibleTimeWindow: {Mode: 'OFF'},
     Target: {
       Arn: settings.collectorArn,
       RoleArn: settings.roleArn,
-      Input: JSON.stringify(target.input),
+      // Scheduler fills in the scheduled time. It may invoke at any second of
+      // that minute, so the collector cannot rely on its own clock.
+      Input: JSON.stringify({
+        ...target.input,
+        scheduledTime: '<aws.scheduler.scheduled-time>',
+      }),
       // A late or repeated collection would duplicate the next minute's
       // metrics, so an invocation that cannot be delivered in time is dropped.
       RetryPolicy: {MaximumRetryAttempts: 0, MaximumEventAgeInSeconds: 60},

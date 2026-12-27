@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
@@ -372,6 +373,30 @@ class BuiltInQueriesIT {
                   .map(row -> row.dimensions().get("DatabaseName"))
                   .toList();
       assertTrue(names.containsAll(List.of("app", "master")), names.toString());
+    }
+  }
+
+  @ParameterizedTest
+  @MethodSource("databases")
+  void connectionsUsedPercentIsAgainstTheConfiguredLimit(Database database) throws SQLException {
+    Assumptions.assumeTrue(database.engine() == Engine.SQLSERVER);
+    try (Connection connection = connect(database);
+        Statement statement = connection.createStatement();
+        ResultSet expected =
+            statement.executeQuery(
+                "SELECT cast(value_in_use AS int), @@MAX_CONNECTIONS FROM sys.configurations"
+                    + " WHERE name = 'user connections'")) {
+      assertTrue(expected.next());
+      int limit = expected.getInt(1) == 0 ? expected.getInt(2) : expected.getInt(1);
+      double percent =
+          new QueryRunner(100)
+              .run(connection, builtIn(Engine.SQLSERVER, "connections"), 10)
+              .rows()
+              .getFirst()
+              .values()
+              .get("ConnectionsUsedPercent");
+      // At least this session, and far fewer than 100, are connected.
+      assertTrue(percent >= 99.0 / limit && percent < 10_000.0 / limit, percent + " of " + limit);
     }
   }
 }

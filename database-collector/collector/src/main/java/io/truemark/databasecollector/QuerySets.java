@@ -40,8 +40,9 @@ public class QuerySets {
   public interface Fetcher {
     /**
      * @param limit return at most this many parameters; more are not needed
+     * @param budget how long the whole read may take; it fails when it needs longer
      */
-    List<Parameter> fetch(String targetId, int limit);
+    List<Parameter> fetch(String targetId, int limit, Duration budget);
   }
 
   /** A custom query, or a set of them, that cannot be run. */
@@ -95,8 +96,12 @@ public class QuerySets {
     return new QuerySets(null, Duration.ZERO, Duration.ZERO, 0, clock);
   }
 
-  /** Returns the custom queries of a target, and those that cannot be run. */
-  public Loaded get(String targetId) {
+  /**
+   * Returns the custom queries of a target, and those that cannot be run.
+   *
+   * @param budget how long reading them may take when they are not cached
+   */
+  public Loaded get(String targetId, Duration budget) {
     if (fetcher == null || !TARGET_ID.matcher(targetId).matches()) {
       return Loaded.EMPTY;
     }
@@ -104,7 +109,7 @@ public class QuerySets {
     entries.values().removeIf(entry -> !entry.expires().isAfter(now));
     Entry entry = entries.get(targetId);
     if (entry == null) {
-      entry = load(targetId, now);
+      entry = load(targetId, now, budget);
       if (maxEntries > 0) {
         if (entries.size() >= maxEntries) {
           entries.entrySet().stream()
@@ -118,10 +123,10 @@ public class QuerySets {
     return entry.loaded();
   }
 
-  private Entry load(String targetId, Instant now) {
+  private Entry load(String targetId, Instant now, Duration budget) {
     List<Parameter> parameters;
     try {
-      parameters = new ArrayList<>(fetcher.fetch(targetId, MAX_PARAMETERS + 1));
+      parameters = new ArrayList<>(fetcher.fetch(targetId, MAX_PARAMETERS + 1, budget));
     } catch (RuntimeException e) {
       Problem problem =
           new Problem(

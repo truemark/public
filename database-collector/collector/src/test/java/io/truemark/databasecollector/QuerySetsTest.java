@@ -14,6 +14,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class QuerySetsTest {
+  private static final Duration BUDGET = Duration.ofSeconds(30);
+
   private static final String LIST =
       """
       - name: q
@@ -63,7 +65,7 @@ class QuerySetsTest {
   }
 
   private static QuerySets.Fetcher serving(QuerySets.Parameter... parameters) {
-    return (targetId, limit) -> List.of(parameters);
+    return (targetId, limit, budget) -> List.of(parameters);
   }
 
   private static QuerySets.Parameter parameter(String name, String value) {
@@ -77,7 +79,8 @@ class QuerySetsTest {
   @Test
   void readsEveryParameterInNameOrder() {
     QuerySets.Loaded loaded =
-        sets(serving(parameter("team/orders", LIST), parameter("backlog", SINGLE))).get("db1");
+        sets(serving(parameter("team/orders", LIST), parameter("backlog", SINGLE)))
+            .get("db1", BUDGET);
 
     assertEquals(List.of("backlog", "team/orders/q", "team/orders/r"), names(loaded));
     assertEquals(15, loaded.queries().get(1).interval());
@@ -86,7 +89,8 @@ class QuerySetsTest {
 
   @Test
   void namesASingleQueryAfterItsParameterUnlessItHasAName() {
-    QuerySets.Loaded loaded = sets(serving(parameter("p", "name: own\n" + SINGLE))).get("db1");
+    QuerySets.Loaded loaded =
+        sets(serving(parameter("p", "name: own\n" + SINGLE))).get("db1", BUDGET);
 
     assertEquals(List.of("p/own"), names(loaded));
   }
@@ -95,26 +99,26 @@ class QuerySetsTest {
   void asksForTheTargetsOwnParameters() {
     List<String> asked = new ArrayList<>();
     sets(
-            (targetId, limit) -> {
-              asked.add(targetId + " " + limit);
+            (targetId, limit, budget) -> {
+              asked.add(targetId + " " + limit + " " + budget.toSeconds());
               return List.of();
             })
-        .get("orders-db");
+        .get("orders-db", BUDGET);
 
-    assertEquals(List.of("orders-db " + (QuerySets.MAX_PARAMETERS + 1)), asked);
+    assertEquals(List.of("orders-db " + (QuerySets.MAX_PARAMETERS + 1) + " 30"), asked);
   }
 
   @Test
   void hasNoQueriesWithoutAFetcherOrForAnIdThatCannotBeAParameterName() {
-    assertEquals(QuerySets.Loaded.EMPTY, QuerySets.none(clock).get("db1"));
+    assertEquals(QuerySets.Loaded.EMPTY, QuerySets.none(clock).get("db1", BUDGET));
     assertEquals(
         QuerySets.Loaded.EMPTY,
         sets(
-                (targetId, limit) -> {
+                (targetId, limit, budget) -> {
                   fetches.incrementAndGet();
                   return List.of();
                 })
-            .get("arn:aws:secretsmanager:x"));
+            .get("arn:aws:secretsmanager:x", BUDGET));
     assertEquals(0, fetches.get());
   }
 
@@ -141,7 +145,7 @@ class QuerySetsTest {
                 parameter("yaml", "- [unclosed"),
                 parameter("scalar", "hello"),
                 parameter("extra", "unknown: 1\n" + SINGLE)))
-            .get("db1");
+            .get("db1", BUDGET);
 
     assertEquals(List.of("mixed/good"), names(loaded));
     List<String> problems =
@@ -165,7 +169,7 @@ class QuerySetsTest {
   @Test
   void reportsDuplicateNames() {
     QuerySets.Loaded loaded =
-        sets(serving(parameter("p", LIST.replace("name: r", "name: q")))).get("db1");
+        sets(serving(parameter("p", LIST.replace("name: r", "name: q")))).get("db1", BUDGET);
 
     assertEquals(List.of("p/q"), names(loaded));
     assertEquals("p/q", loaded.problems().getFirst().query());
@@ -177,7 +181,7 @@ class QuerySetsTest {
     for (int i = 0; i <= QuerySets.MAX_PARAMETERS; i++) {
       many.add(parameter(String.format("p%03d", i), SINGLE));
     }
-    QuerySets.Loaded loaded = sets((targetId, limit) -> many).get("db1");
+    QuerySets.Loaded loaded = sets((targetId, limit, budget) -> many).get("db1", BUDGET);
 
     assertEquals(QuerySets.MAX_PARAMETERS, loaded.queries().size());
     assertEquals(QueryErrorType.LIMIT_EXCEEDED, loaded.problems().getFirst().type());
@@ -187,40 +191,40 @@ class QuerySetsTest {
   @Test
   void cachesUntilTheTtlExpires() {
     QuerySets sets =
-        sets((targetId, limit) -> {
+        sets((targetId, limit, budget) -> {
           fetches.incrementAndGet();
           return List.of(parameter("p", SINGLE));
         });
 
-    sets.get("db1");
+    sets.get("db1", BUDGET);
     clock.advance(Duration.ofMinutes(4));
-    sets.get("db1");
+    sets.get("db1", BUDGET);
     assertEquals(1, fetches.get());
 
     clock.advance(Duration.ofMinutes(1));
-    sets.get("db1");
+    sets.get("db1", BUDGET);
     assertEquals(2, fetches.get());
   }
 
   @Test
   void reportsAFailedReadAndRemembersItForAShorterTime() {
     QuerySets sets =
-        sets((targetId, limit) -> {
+        sets((targetId, limit, budget) -> {
           fetches.incrementAndGet();
           throw new IllegalStateException("Access denied");
         });
 
-    QuerySets.Loaded loaded = sets.get("db1");
+    QuerySets.Loaded loaded = sets.get("db1", BUDGET);
     assertEquals(List.of(), loaded.queries());
     QuerySets.Problem problem = loaded.problems().getFirst();
     assertEquals(QuerySets.ALL, problem.query());
     assertEquals(QueryErrorType.PARAMETER_UNAVAILABLE, problem.type());
     assertTrue(problem.error().getMessage().contains("Access denied"));
-    sets.get("db1");
+    sets.get("db1", BUDGET);
     assertEquals(1, fetches.get());
 
     clock.advance(Duration.ofMinutes(1));
-    sets.get("db1");
+    sets.get("db1", BUDGET);
     assertEquals(2, fetches.get());
   }
 
@@ -228,7 +232,7 @@ class QuerySetsTest {
   void holdsAtMostMaxEntries() {
     QuerySets sets =
         new QuerySets(
-            (targetId, limit) -> {
+            (targetId, limit, budget) -> {
               fetches.incrementAndGet();
               return List.of();
             },
@@ -237,9 +241,9 @@ class QuerySetsTest {
             1,
             clock);
 
-    sets.get("a");
-    sets.get("b");
-    sets.get("a");
+    sets.get("a", BUDGET);
+    sets.get("b", BUDGET);
+    sets.get("a", BUDGET);
 
     assertEquals(3, fetches.get());
   }

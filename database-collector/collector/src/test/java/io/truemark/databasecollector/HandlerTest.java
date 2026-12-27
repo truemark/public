@@ -1,11 +1,16 @@
 package io.truemark.databasecollector;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.amazonaws.services.lambda.runtime.Context;
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.services.ssm.SsmClient;
+import software.amazon.awssdk.services.ssm.model.GetParametersByPathRequest;
+import software.amazon.awssdk.services.ssm.model.GetParametersByPathResponse;
 
 class HandlerTest {
 
@@ -40,5 +45,36 @@ class HandlerTest {
     Collector.Result result = new Handler().handleRequest(event, context(50_000));
 
     assertEquals(new Collector.Result("db1", false, 0, 0), result);
+  }
+
+  @Test
+  void stopsReadingParametersWhenTheBudgetIsSpent() {
+    SsmClient endless =
+        new SsmClient() {
+          @Override
+          public GetParametersByPathResponse getParametersByPath(
+              GetParametersByPathRequest request) {
+            try {
+              Thread.sleep(20);
+            } catch (InterruptedException e) {
+              throw new IllegalStateException(e);
+            }
+            return GetParametersByPathResponse.builder().nextToken("more").build();
+          }
+
+          @Override
+          public String serviceName() {
+            return "ssm";
+          }
+
+          @Override
+          public void close() {}
+        };
+
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () -> Handler.fetchFromSsm(endless, "/p/db1", 51, Duration.ofMillis(100)));
+    assertEquals("Out of time", e.getMessage());
   }
 }

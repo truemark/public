@@ -307,7 +307,7 @@ to with autoextend. On SQL Server, `ConnectionsUsedPercent` is relative to the
 `user connections` setting (32767 when unlimited), and `DatabaseSizeBytes` is
 the allocated size of the data files, without the log.
 
-A dimension whose value is NULL is reported as `"null"`. Each query keeps at
+A dimension whose value is NULL or blank is reported as `"null"`. Each query keeps at
 most 100 rows; when a result is truncated a `WARN` log line says so.
 
 A database that cannot be reached is reported as `Up` = 0 plus an `ERROR`
@@ -438,6 +438,7 @@ tagged, or to test a change, invoke the alias by hand with such an event:
 | `port`, `database` | Default to the engine's port, and to `postgres`, `information_schema`, `ORCL` (Oracle service name) or `master`. |
 | `username` | Required for IAM authentication; otherwise read from the secret. |
 | `tls` | `verify` (default), `encrypt` (no certificate check) or `off`. |
+| `scheduledTime` | ISO 8601 time that decides which queries are due. Filled in by the schedules; the current time, rounded to the minute, without it. |
 
 ## Tags
 
