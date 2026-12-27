@@ -73,9 +73,10 @@ export interface GraphEdgeProps {
    */
   readonly originRequestHeaders?: string[];
   /**
-   * Custom headers CloudFront adds to every origin request. Use this to inject
-   * a shared secret the origin validates, so a caller that reaches the origin
-   * directly (bypassing this distribution and its WAF) is rejected.
+   * Custom headers CloudFront adds to every origin request, including those of
+   * `extraBehaviors`. Use this to inject a shared secret the origin validates,
+   * so a caller that reaches the origin directly (bypassing this distribution
+   * and its WAF) is rejected.
    */
   readonly originCustomHeaders?: Record<string, string>;
   /**
@@ -194,6 +195,7 @@ export class GraphEdge extends Construct {
           originId: extra.originPrefix,
           protocolPolicy: OriginProtocolPolicy.HTTPS_ONLY,
           originSslProtocols: [OriginSslPolicy.TLS_V1_2],
+          customHeaders: props.originCustomHeaders,
           readTimeout: Duration.seconds(59),
           keepaliveTimeout: Duration.seconds(60),
         });

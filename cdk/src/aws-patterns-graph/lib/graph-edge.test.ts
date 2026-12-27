@@ -100,3 +100,19 @@ test('GraphEdge serves several paths from one origin', () => {
     },
   });
 });
+
+test('GraphEdge sends the custom headers to every origin', () => {
+  const [distribution] = Object.values(
+    edgeTemplate({
+      originCustomHeaders: {'origin-verify': 'value'},
+      extraBehaviors: [{path: 'webhook', originPrefix: 'webhook-origin'}],
+    }).findResources('AWS::CloudFront::Distribution'),
+  );
+  const origins = distribution.Properties.DistributionConfig.Origins;
+  expect(origins).toHaveLength(2);
+  for (const origin of origins) {
+    expect(origin.OriginCustomHeaders).toEqual([
+      {HeaderName: 'origin-verify', HeaderValue: 'value'},
+    ]);
+  }
+});
