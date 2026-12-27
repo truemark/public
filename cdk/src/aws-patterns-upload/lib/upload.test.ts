@@ -62,3 +62,24 @@ test('UploadEdge takes a bucket from another stack', () => {
   });
   app.synth();
 });
+
+test('UploadEdge does not cache preflights, which S3 answers per Origin', () => {
+  const stack = HelperTest.stack();
+  const uploads = new UploadBucket(stack, 'Uploads');
+  new UploadEdge(stack, 'Edge', {
+    zones: ['example.com'],
+    bucket: uploads.bucket,
+    oacId: uploads.originAccessControlId,
+  });
+  Template.fromStack(stack).hasResourceProperties(
+    'AWS::CloudFront::Distribution',
+    {
+      DistributionConfig: {
+        DefaultCacheBehavior: {
+          AllowedMethods: ['GET', 'HEAD', 'OPTIONS'],
+          CachedMethods: ['GET', 'HEAD'],
+        },
+      },
+    },
+  );
+});

@@ -1,5 +1,5 @@
 import {Duration} from 'aws-cdk-lib';
-import type {Distribution} from 'aws-cdk-lib/aws-cloudfront';
+import {CachedMethods, type Distribution} from 'aws-cdk-lib/aws-cloudfront';
 import {RecordTarget} from 'aws-cdk-lib/aws-route53';
 import {CloudFrontTarget} from 'aws-cdk-lib/aws-route53-targets';
 import type {IBucket} from 'aws-cdk-lib/aws-s3';
@@ -107,6 +107,9 @@ export class UploadEdge extends Construct {
       .webAclId(props.webAclId)
       .behavior(origin)
       .s3Defaults()
+      // S3 answers OPTIONS according to the Origin, which is not in the cache
+      // key, so a 403 for one site could be served to another.
+      .cachedMethods(CachedMethods.CACHE_GET_HEAD)
       .responseHeadersPolicy(responseHeadersPolicy)
       .toDistribution();
 
