@@ -95,6 +95,12 @@ export interface GraphEdgeProps {
   readonly additionalDomains?: DomainNameProps[];
 }
 
+// The origin answers CORS for the Origin it is sent, so a cached response must
+// not be reused for another one.
+function cacheKeyHeaders(additionalHeaders?: string[]): string[] {
+  return ['Origin', ...(additionalHeaders ?? [])];
+}
+
 /**
  * CloudFront distribution in front of a GraphQL API deployed to one or more
  * regions. The origin records are latency CNAMEs, which a best-origin function
@@ -173,7 +179,10 @@ export class GraphEdge extends Construct {
       .certificate(certificate)
       .webAclId(props.webAclId)
       .behavior(appOrigin)
-      .apiDefaults(props.additionalHeaders, props.originRequestHeaders)
+      .apiDefaults(
+        cacheKeyHeaders(props.additionalHeaders),
+        props.originRequestHeaders,
+      )
       .responseHeadersPolicy(responseHeadersPolicy)
       .edgeLambdas(edgeLambdas);
     for (const extra of props.extraBehaviors ?? []) {
@@ -188,7 +197,7 @@ export class GraphEdge extends Construct {
           }),
           extra.path,
         )
-        .apiDefaults(extra.additionalHeaders)
+        .apiDefaults(cacheKeyHeaders(extra.additionalHeaders))
         .responseHeadersPolicy(responseHeadersPolicy)
         .edgeLambdas(edgeLambdas);
     }

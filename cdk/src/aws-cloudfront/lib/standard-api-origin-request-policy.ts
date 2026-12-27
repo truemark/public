@@ -22,8 +22,11 @@ export class StandardApiOriginRequestPolicy extends OriginRequestPolicy {
       cookieBehavior: OriginRequestCookieBehavior.all(),
       queryStringBehavior: OriginRequestQueryStringBehavior.all(),
       headerBehavior: OriginRequestHeaderBehavior.allowList(
-        ...DEFAULT_API_ORIGIN_HEADERS,
-        ...(additionalHeaders ?? []),
+        // A Set, so a default header can also be added to the cache key.
+        ...new Set([
+          ...DEFAULT_API_ORIGIN_HEADERS,
+          ...(additionalHeaders ?? []),
+        ]),
       ),
     });
   }

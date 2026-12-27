@@ -58,3 +58,28 @@ test('GraphEdge creates no records for additional domains', () => {
   });
   template.resourceCountIs('AWS::Route53::RecordSet', 1);
 });
+
+test('GraphEdge caches per Origin and lists each header once', () => {
+  const template = edgeTemplate({
+    additionalHeaders: ['Signature'],
+    extraBehaviors: [{path: 'webhook', originPrefix: 'webhook-origin'}],
+  });
+  const cachePolicies = Object.values(
+    template.findResources('AWS::CloudFront::CachePolicy'),
+  );
+  expect(cachePolicies).toHaveLength(2);
+  for (const policy of cachePolicies) {
+    expect(
+      policy.Properties.CachePolicyConfig
+        .ParametersInCacheKeyAndForwardedToOrigin.HeadersConfig.Headers,
+    ).toContain('Origin');
+  }
+  for (const policy of Object.values(
+    template.findResources('AWS::CloudFront::OriginRequestPolicy'),
+  )) {
+    const headers: string[] =
+      policy.Properties.OriginRequestPolicyConfig.HeadersConfig.Headers;
+    expect(headers).toContain('Origin');
+    expect(new Set(headers).size).toBe(headers.length);
+  }
+});

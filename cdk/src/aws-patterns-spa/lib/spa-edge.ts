@@ -188,6 +188,9 @@ export class SpaEdge extends Construct {
       const forwardedHostFunction = new ForwardedHostFunction(
         this,
         'ForwardedHostFunction',
+        // Signing in on the www name could set a cookie the application, which
+        // is only served without www, never receives.
+        {redirectWww: true},
       );
       builder
         .behavior(
