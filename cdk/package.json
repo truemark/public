@@ -157,7 +157,7 @@
     "@aws-cdk/aws-lambda-python-alpha": "^2.272.0-alpha.0",
     "@aws-cdk/aws-redshift-alpha": "^2.272.0-alpha.0",
     "aws-cdk-lib": "^2.272.0",
-    "cdk-monitoring-constructs": "10.3.1",
+    "cdk-monitoring-constructs": "11.0.0",
     "constructs": "^10.8.1"
   },
   "exports": {
