@@ -12,7 +12,6 @@ An account can have one recorder and one delivery channel per region. Skip them
 if AWS Config is already on, for example through Control Tower.
 
 ```typescript
-import {ManagedPolicy, PolicyStatement, Role, ServicePrincipal} from 'aws-cdk-lib/aws-iam';
 import {BlockPublicAccess, Bucket} from 'aws-cdk-lib/aws-s3';
 import type {Construct} from 'constructs';
 import {ExtendedStack, type ExtendedStackProps} from 'truemark-cdk-lib/aws-cdk';
@@ -26,22 +25,12 @@ export class ComplianceStack extends ExtendedStack {
       blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,
     });
-    const role = new Role(this, 'ConfigRole', {
-      assumedBy: new ServicePrincipal('config.amazonaws.com'),
-      managedPolicies: [
-        ManagedPolicy.fromAwsManagedPolicyName('service-role/AWS_ConfigRole'),
-      ],
-    });
-    bucket.grantPut(role);
-    role.addToPolicy(
-      new PolicyStatement({
-        actions: ['s3:GetBucketAcl', 's3:ListBucket'],
-        resources: [bucket.bucketArn],
-      }),
-    );
 
-    const recorder = new ConfigRecorder(this, 'Recorder', {roleArn: role.roleArn});
-    const channel = new DeliveryChannel(this, 'Channel', {bucket});
+    const recorder = new ConfigRecorder(this, 'Recorder');
+    const channel = new DeliveryChannel(this, 'Channel', {
+      bucket,
+      role: recorder.role,
+    });
 
     const pack = new ConformancePack(this, 'Hipaa', {
       packName: 'hipaa',
@@ -51,6 +40,10 @@ export class ComplianceStack extends ExtendedStack {
   }
 }
 ```
+
+The recorder creates its own role unless you pass `role`. Passing the role to the
+channel grants it access to the bucket. A bucket in another account also needs a
+bucket policy that allows the role.
 
 Do not add a dependency between the recorder and the channel. CloudFormation
 starts the recorder only once the channel exists, and the channel needs the
@@ -88,6 +81,11 @@ The templates are pinned copies from
 [awslabs/aws-config-rules](https://github.com/awslabs/aws-config-rules), so the
 rules change only when you upgrade this library. They are uploaded as CDK assets,
 which requires a bootstrapped account.
+
+Each template lists its input parameters and their defaults in the `Parameters`
+section at the top. Read them in the
+[pinned upstream templates](https://github.com/awslabs/aws-config-rules/tree/4ba27e80ed96fc5e94acc298bf2ad888c340826e/aws-config-conformance-packs);
+`CONFORMANCE_PACK_TEMPLATES` maps each pack name to its file.
 
 A conformance pack helps check a framework's controls. Passing one does not mean
 an account is compliant.

@@ -39,8 +39,11 @@ export interface ConformancePackProps {
 
   /**
    * Input parameters for the conformance pack. Names must match the Parameters
-   * section of the template.
+   * section at the top of the template, which also lists the defaults. For
+   * bundled packs, CONFORMANCE_PACK_TEMPLATES maps each pack to its file in the
+   * link below.
    *
+   * @see https://github.com/awslabs/aws-config-rules/tree/4ba27e80ed96fc5e94acc298bf2ad888c340826e/aws-config-conformance-packs
    * @default - The template's default values
    */
   readonly inputParameters?: Record<string, string>;

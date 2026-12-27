@@ -1,8 +1,16 @@
+import {Stack} from 'aws-cdk-lib';
 import {
   CfnConfigurationRecorder,
   CfnDeliveryChannel,
 } from 'aws-cdk-lib/aws-config';
-import type {IBucket} from 'aws-cdk-lib/aws-s3';
+import {
+  Grant,
+  type IRole,
+  ManagedPolicy,
+  Role,
+  ServicePrincipal,
+} from 'aws-cdk-lib/aws-iam';
+import {Bucket, type IBucket} from 'aws-cdk-lib/aws-s3';
 import {Construct} from 'constructs';
 
 /**
@@ -16,10 +24,11 @@ export interface ConfigRecorderProps {
   readonly recorderName?: string;
 
   /**
-   * IAM role ARN for AWS Config configuration recorder.
-   * This role must have permissions to record configuration changes.
+   * IAM role AWS Config assumes to record configuration changes.
+   *
+   * @default - A role with the AWS_ConfigRole managed policy is created
    */
-  readonly roleArn: string;
+  readonly role?: IRole;
 
   /**
    * Whether to include global resource types.
@@ -46,14 +55,28 @@ export class ConfigRecorder extends Construct {
    */
   public readonly recorderName: string;
 
-  constructor(scope: Construct, id: string, props: ConfigRecorderProps) {
+  /**
+   * The role AWS Config assumes. Pass it to DeliveryChannel to grant it access
+   * to the delivery bucket.
+   */
+  readonly role: IRole;
+
+  constructor(scope: Construct, id: string, props: ConfigRecorderProps = {}) {
     super(scope, id);
 
     this.recorderName = props.recorderName ?? 'default';
+    this.role =
+      props.role ??
+      new Role(this, 'Role', {
+        assumedBy: new ServicePrincipal('config.amazonaws.com'),
+        managedPolicies: [
+          ManagedPolicy.fromAwsManagedPolicyName('service-role/AWS_ConfigRole'),
+        ],
+      });
 
     this.recorder = new CfnConfigurationRecorder(this, 'Resource', {
       name: this.recorderName,
-      roleArn: props.roleArn,
+      roleArn: this.role.roleArn,
       recordingGroup: {
         allSupported: true,
         includeGlobalResourceTypes: props.includeGlobalResourceTypes ?? true,
@@ -95,6 +118,15 @@ export interface DeliveryChannelProps {
    * @default - No SNS notifications
    */
   readonly snsTopicArn?: string;
+
+  /**
+   * The recorder's role, which is granted permission to write to the bucket and
+   * publish to the SNS topic. A bucket in another account also needs a bucket
+   * policy that allows the role.
+   *
+   * @default - No permissions are granted
+   */
+  readonly role?: IRole;
 }
 
 /**
@@ -122,13 +154,44 @@ export class DeliveryChannel extends Construct {
     }
 
     this.channelName = props.channelName ?? 'default';
-    const bucketName = props.bucket?.bucketName ?? props.bucketName!;
+    const bucket =
+      props.bucket ?? Bucket.fromBucketName(this, 'Bucket', props.bucketName!);
+    const s3KeyPrefix = props.s3KeyPrefix ?? 'config';
 
     this.channel = new CfnDeliveryChannel(this, 'Resource', {
       name: this.channelName,
-      s3BucketName: bucketName,
-      s3KeyPrefix: props.s3KeyPrefix ?? 'config',
+      s3BucketName: bucket.bucketName,
+      s3KeyPrefix,
       snsTopicArn: props.snsTopicArn,
     });
+
+    if (props.role) {
+      const keyPrefix = s3KeyPrefix === '' ? '' : `${s3KeyPrefix}/`;
+      const grants = [
+        bucket.grantPut(
+          props.role,
+          `${keyPrefix}AWSLogs/${Stack.of(this).account}/Config/*`,
+        ),
+        Grant.addToPrincipal({
+          grantee: props.role,
+          actions: ['s3:GetBucketAcl', 's3:ListBucket'],
+          resourceArns: [bucket.bucketArn],
+        }),
+      ];
+      if (props.snsTopicArn !== undefined) {
+        grants.push(
+          Grant.addToPrincipal({
+            grantee: props.role,
+            actions: ['sns:Publish'],
+            resourceArns: [props.snsTopicArn],
+          }),
+        );
+      }
+      // AWS Config checks that it can write to the bucket when the channel is
+      // created.
+      for (const grant of grants) {
+        grant.applyBefore(this.channel);
+      }
+    }
   }
 }
