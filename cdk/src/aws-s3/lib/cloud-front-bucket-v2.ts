@@ -13,7 +13,10 @@ import {
   PolicyStatement,
 } from 'aws-cdk-lib/aws-iam';
 import type {CorsRule} from 'aws-cdk-lib/aws-s3';
-import {CacheControl} from 'aws-cdk-lib/aws-s3-deployment';
+import {
+  type BucketDeployment,
+  CacheControl,
+} from 'aws-cdk-lib/aws-s3-deployment';
 import type {Construct} from 'constructs';
 import {
   ExtendedConstruct,
@@ -127,18 +130,21 @@ export class CloudFrontBucketV2 extends ExtendedConstruct {
    * See `ExtendedBucket.deploy. This method adds a default max-age of 15 days and s-maxage of 7 days.
    *
    * @param config the deployment configurations
+   * @returns the deployments created, in the order given
    */
-  deploy(config: BucketDeploymentConfig | BucketDeploymentConfig[]) {
+  deploy(
+    config: BucketDeploymentConfig | BucketDeploymentConfig[],
+  ): BucketDeployment[] {
     const configs = Array.isArray(config) ? config : [config];
-    for (const c of configs) {
+    return configs.flatMap((c) =>
       this.bucket.deploy({
         ...c,
         cacheControl: c.cacheControl ?? [
           CacheControl.maxAge(Duration.minutes(15)),
           CacheControl.sMaxAge(Duration.days(7)),
         ],
-      });
-    }
+      }),
+    );
   }
 
   /**

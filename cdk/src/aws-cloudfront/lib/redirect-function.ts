@@ -1,6 +1,7 @@
 import {Function, FunctionCode} from 'aws-cdk-lib/aws-cloudfront';
 import type {Construct} from 'constructs';
 import type {DomainName} from '../../aws-route53/index';
+import {SEARCH_FUNCTION} from './search-function';
 
 export type TrailingSlashBehavior =
   | 'None'
@@ -93,16 +94,17 @@ export class RedirectFunction extends Function {
     }
     super(scope, id, {
       code: FunctionCode.fromInline(
-        `
+        `${SEARCH_FUNCTION}
 function handler(event) {
   var host = event.request.headers.host.value;
   var uri = event.request.uri;
+  var query = search(event.request.querystring);
   if ("WWW_REDIRECT_BEHAVIOR" === "RedirectToApex" && host.startsWith("www.")) {
     return {
       statusCode: 301,
       statusDescription: "Permanently moved",
       headers: {
-        "location": { "value": "https://" + host.substring(4) + uri }
+        "location": { "value": "https://" + host.substring(4) + uri + query }
       }
     }
   }
@@ -117,7 +119,7 @@ function handler(event) {
         statusCode: 301,
         statusDescription: "Permanently moved",
         headers: {
-          "location": { "value": "https://www." + host + uri }
+          "location": { "value": "https://www." + host + uri + query }
         }
       }
     }
@@ -127,7 +129,7 @@ function handler(event) {
       statusCode: 301,
       statusDescription: "Permanently moved",
       headers: {
-        "location": { "value": "https://APEX_DOMAIN" + uri }
+        "location": { "value": "https://APEX_DOMAIN" + uri + query }
       }
     }
   }
@@ -139,7 +141,7 @@ function handler(event) {
         statusCode: 301,
         statusDescription: "Permanently moved",
         headers: {
-          "location": { "value": uri + "/" }
+          "location": { "value": uri + "/" + query }
         }
       }
     }
@@ -152,7 +154,7 @@ function handler(event) {
         statusCode: 301,
         statusDescription: "Permanently moved",
         headers: {
-          "location": { "value": uri.replace(/.$/, "") }
+          "location": { "value": uri.replace(/.$/, "") + query }
         }
       }
     }
