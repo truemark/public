@@ -1,8 +1,8 @@
-import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
-import {SQSRecord} from 'aws-lambda';
 import {CloudWatchClient} from '@aws-sdk/client-cloudwatch';
 import {CloudWatchLogsClient} from '@aws-sdk/client-cloudwatch-logs';
 import {ECSClient} from '@aws-sdk/client-ecs';
+import type {SQSRecord} from 'aws-lambda';
+import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
 import {parseECSEventAndCreateAlarms} from './ecs-modules.mjs';
 import {parseLogGroupEventAndCreateAlarms} from './loggroup-modules.mjs';
 

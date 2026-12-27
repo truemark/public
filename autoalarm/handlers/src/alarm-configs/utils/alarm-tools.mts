@@ -1,34 +1,33 @@
 import {
   CloudWatchClient,
+  type Tag as CloudWatchTag,
   ComparisonOperator,
   DeleteAlarmsCommand,
   DeleteAnomalyDetectorCommand,
   DescribeAlarmsCommand,
-  DescribeAlarmsCommandOutput,
-  MetricAlarm,
+  type DescribeAlarmsCommandOutput,
+  type MetricAlarm,
+  type MetricDataQuery,
   PutAnomalyDetectorCommand,
-  PutAnomalyDetectorCommandInput,
+  type PutAnomalyDetectorCommandInput,
   PutMetricAlarmCommand,
-  PutMetricAlarmCommandInput,
+  type PutMetricAlarmCommandInput,
   ResourceNotFound,
-  Statistic,
-  MetricDataQuery,
-  Tag as CloudWatchTag,
+  type Statistic,
   TagResourceCommand,
 } from '@aws-sdk/client-cloudwatch';
 import {
   GetResourcesCommand,
-  GetResourcesCommandOutput,
+  type GetResourcesCommandOutput,
   ResourceGroupsTaggingAPIClient,
 } from '@aws-sdk/client-resource-groups-tagging-api';
-
-import {
-  MetricAlarmConfig,
-  MetricAlarmOptions,
-  AlarmClassification,
-} from '../../types/index.mjs';
-import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import * as logging from '@nr1e/logging';
+import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {
+  AlarmClassification,
+  type MetricAlarmConfig,
+  type MetricAlarmOptions,
+} from '../../types/index.mjs';
 
 const retryStrategy = new ConfiguredRetryStrategy(20);
 const log = logging.getLogger('alarm-tools');
@@ -183,7 +182,7 @@ export async function getAlarmsByIdentityTags(
   }
 
   const alarmNames: string[] = [];
-  let paginationToken: string | undefined = undefined;
+  let paginationToken: string | undefined;
 
   try {
     do {
@@ -1018,7 +1017,7 @@ export async function getCWAlarmsForInstance(
       `getCWAlarmsForInstance called with empty identifier for service ${serviceName}`,
     );
   }
-  let nextToken: string | undefined = undefined;
+  let nextToken: string | undefined;
   const activeAutoAlarms: MetricAlarm[] = [];
   let hasMorePages = true;
 

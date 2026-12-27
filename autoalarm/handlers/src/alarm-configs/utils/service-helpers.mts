@@ -8,8 +8,9 @@
  * is intentionally not routed through {@link manageServiceAlarms}.
  */
 import * as logging from '@nr1e/logging';
-import {MetricAlarmConfig, Tag} from '../../types/index.mjs';
-import {Dimension} from '../../types/module-types.mjs';
+import type {MetricAlarmConfig, Tag} from '../../types/index.mjs';
+import type {Dimension} from '../../types/module-types.mjs';
+import {parseMetricAlarmOptions} from './alarm-config.mjs';
 import {
   buildExpectedAlarmNames,
   deleteExistingAlarms,
@@ -19,7 +20,6 @@ import {
   handleStaticAlarms,
   massDeleteAlarms,
 } from './alarm-tools.mjs';
-import {parseMetricAlarmOptions} from './alarm-config.mjs';
 
 const log = logging.getLogger('service-helpers');
 
@@ -188,7 +188,9 @@ export async function manageServiceAlarms(
         undefined,
         tags['autoalarm:re-alarm-enabled'],
       );
-      alarmNames.forEach((alarmName) => alarmsToKeep.add(alarmName));
+      alarmNames.forEach((alarmName) => {
+        alarmsToKeep.add(alarmName);
+      });
     } else {
       log
         .info()

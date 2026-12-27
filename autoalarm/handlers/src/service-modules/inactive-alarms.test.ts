@@ -43,12 +43,11 @@ describe('manageInactive*Alarms', () => {
     ['VPN', manageInactiveVpnAlarms],
   ];
 
-  test.each(wrappers)(
-    '%s rejects when alarm deletion fails',
-    async (_surface, manageInactiveAlarms) => {
-      await expect(manageInactiveAlarms('resource-id')).rejects.toThrow(
-        /DeleteAlarms failed/,
-      );
-    },
-  );
+  test.each(
+    wrappers,
+  )('%s rejects when alarm deletion fails', async (_surface, manageInactiveAlarms) => {
+    await expect(manageInactiveAlarms('resource-id')).rejects.toThrow(
+      /DeleteAlarms failed/,
+    );
+  });
 });

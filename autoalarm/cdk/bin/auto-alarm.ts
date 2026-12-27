@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import 'source-map-support/register';
+import {ExtendedApp, type StandardTagsProps} from 'truemark-cdk-lib/aws-cdk';
 import {AutoAlarmStack} from '../lib/auto-alarm-stack';
-import {ExtendedApp, StandardTagsProps} from 'truemark-cdk-lib/aws-cdk';
 
 /**
  * Optional cost center and team tagging. No values are hardcoded here; they

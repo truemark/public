@@ -1,6 +1,6 @@
-import {describe, expect, test} from 'vitest';
 import {App, Stack} from 'aws-cdk-lib';
 import {Construct} from 'constructs';
+import {describe, expect, test} from 'vitest';
 import {ERROR_LOG_PATTERN, functionLogName} from './auto-alarm-function';
 
 const ENV = {account: '111111111111', region: 'us-west-2'};

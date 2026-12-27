@@ -1,5 +1,119 @@
 # TrueMark CDK Library Changelog
 
+## 2.4.0
+### Minor Changes
+
+- 0892ef0: Add `WebAclBuilder` and `WebAclRuleBuilder` to `aws-wafv2` for building WAFv2 web ACLs with a fluent API (#435).
+  
+  - **`WebAclBuilder` starts with no rules.** Add AWS managed rule groups with methods such as `addCommonRuleSet()`, and your own rules with `rule(name)`.
+  - **`withBaselineRules()`** adds four AWS managed rule groups, a per-IP rate limit and a geo match. All of them only count until you change them. A login rate limit is added only when you pass `loginRateLimit`, and it blocks by default.
+  - **`managedRuleGroupsMode('active')`** enforces every rule group in the web ACL, except rules that set their own override.
+  - **Priorities are assigned in the order rules are added**, around any you set with `priority()`. Duplicate priorities and rule names fail at synth.
+  - **Logging to CloudWatch Logs is on by default.** The log group is retained unless you set `logRemovalPolicy()`. Turn logging off with `enableLogging(false)`.
+
+## 2.3.0
+### Minor Changes
+
+- bf02e46: Create Route53 records for the additional `domainNames` of `StandardApplicationFargateService` (#3).
+  
+  - **`domainNames` now get DNS records.** When `domainZone` is set, an alias A record is created for each name inside that zone. Before this, only `domainName` got one. Names outside `domainZone` are skipped and need their own records.
+  - **Check existing services before upgrading.** If you already create records for `domainNames` yourself, the deployment fails because the records exist. Remove yours first, or set `skipCreateRoute53Records: true` and manage every record yourself, including the one for `domainName`.
+  - **New `domainRecords` property** exposes the created `DomainName` and `ARecord` objects, keyed by domain name.
+  - **`NetworkParameters.publicSubnetIds`** returns the public subnet IDs it was created with. It returned the private subnet IDs. The SSM parameters were always correct.
+
+## 2.2.2
+### Patch Changes
+
+- 72ee85d: Build with TypeScript 7.1. There is no change to the public API or type declarations.
+  
+  - The compiled JavaScript in `truemark-cdk-lib` now uses TypeScript's ES module interop helpers
+    for namespace imports, which TypeScript turns on by default.
+  - The AutoAlarm, AutoLog and AutoState CDK apps run with `tsx` instead of `ts-node`, which does
+    not support TypeScript 7. `ts-node` is no longer a dependency of any package.
+
+## 2.2.1
+### Patch Changes
+
+- b32f339: Fix `StandardDeadLetterQueue` alarms getting stuck in `ALARM` after the queue is emptied.
+  
+  - **The alarm now treats missing data as not breaching** instead of ignoring it. SQS stops
+    publishing metrics for idle queues, so an alarm could hold its last state indefinitely. It now
+    returns to `OK` when the metric stops.
+  - **Existing deployments** will see `TreatMissingData` change from `ignore` to `notBreaching` on the
+    alarm of every `StandardDeadLetterQueue`, including those created by `StandardQueue`. The alarm is
+    updated in place and no code change is needed.
+
+## 2.2.0
+### Minor Changes
+
+- 4b10555: Global secondary indexes on `ExtendedTable`, `ExtendedTableV2`, `StandardTable` and
+  `StandardTableV2` now get throttle alarms and are no longer added to dashboards by default.
+  
+  **Behavior change — indexes leave the dashboards.** Each monitored index used to add four
+  widgets to every dashboard it was on. CloudWatch rejects a dashboard with more than 500 widgets
+  (`"/widgets" Should NOT have more than 500 items`), so a stack with many tables and indexes
+  failed to deploy once `ExtendedTableV2` began monitoring indexes in 1.32.0. On upgrade the index
+  widgets are removed from existing dashboards; the table's own widgets stay. Set the new
+  `addGlobalSecondaryIndexesToDashboards: true` on a table to keep them:
+  
+  ```ts
+  new StandardTableV2(this, 'Core', {
+    globalSecondaryIndexes: 5,
+    addGlobalSecondaryIndexesToDashboards: true,
+  });
+  ```
+  
+  **Behavior change — two new alarms per index.** Every index now gets a read-throttle and a
+  write-throttle alarm, named `<prefix>-<table>-<index name>-<hash>-Read-Throttled-Events-Critical`
+  (and `-Write-`), where `<table>` is whatever the table's own alarms use: its explicit `tableName`
+  when it has one, otherwise its construct id. `<hash>` is eight hex characters derived from the
+  table's construct path and the index name; it keeps index `Gs1` on a table named `Orders` from
+  colliding with the alarms of a table named `Orders-Gs1`, and changes only if the table moves in
+  the construct tree. When the whole name would pass CloudWatch's 255-character limit, the table
+  and index names in it are cut to fit and the hash keeps the cut names distinct.
+  A `MonitoringFacade` whose alarm name prefix is longer than 212 characters leaves no room for an
+  index alarm name at all, and synthesis fails with an error saying how much to shorten it by.
+  An index whose name is a token (a `CfnParameter` or an imported value) gets alarms named
+  `<prefix>-<table>-<hash>-…`, without the index name.
+  They use the table's existing `maxReadThrottledEventsCount` and
+  `maxWriteThrottledEventsCount` thresholds — critical at more than 0 by default — and the same
+  notification topics and actions as the table's alarms. Expect two additional
+  `AWS::CloudWatch::Alarm` resources per index on the next deploy, which counts toward the
+  500-resource limit of a stack. `createAlarms: false` still turns off all monitoring for a table,
+  its indexes included.
+  
+  `StandardTableProps` now extends `TableAlarmsOptions`, so `StandardTable` accepts
+  `addGlobalSecondaryIndexesToDashboards` along with the other alarm options (`createAlarms`,
+  `criticalAlarmOptions`, `warningAlarmOptions`, the `addTo*Dashboard` flags), as `StandardTableV2`
+  already did. Previously these were rejected by the type even though the constructor passed them
+  through.
+  
+  Also fixed: `StandardTable` registered each index for monitoring twice, which duplicated its
+  dashboard widgets.
+
+## 2.1.0
+### Minor Changes
+
+- b35862c: Add `ExtendedVpc` to `aws-vpc` and rebuild `StandardNetwork` on it.
+  
+  - **New `ExtendedVpc` construct** — an extension of `aws-cdk-lib`'s `Vpc` for VPCs whose subnet
+    layout is your own, rather than the multi-tier one `StandardNetwork` prescribes. It adds
+    `subnetGroupTags` (tags applied to every subnet in a named group, e.g. load balancer discovery
+    tags for EKS, rejecting a group name the VPC does not have), `createS3Endpoint` and
+    `createDynamoDbEndpoint` (gateway endpoints attached to all non-public subnet groups by
+    default, or to `gatewayEndpointSubnets` when given), and the `subnetGroupNames`,
+    `hasSubnetGroup()` and `subnetGroupIds()` helpers — the last returning `undefined` for a
+    missing group where `selectSubnets` throws. Both endpoints are off by default and exposed as
+    `s3GatewayEndpoint` and `dynamoDbGatewayEndpoint`.
+  - **`StandardNetwork` now builds its VPC with `ExtendedVpc`** and keeps its own opinions: the
+    terraform-style subnet sizing, address space validation, CloudFormation outputs and SSM
+    parameters. Its `vpc` property is typed `ExtendedVpc` instead of `Vpc`, which is additive —
+    `ExtendedVpc` extends `Vpc`, so existing code reading `network.vpc` keeps working.
+  
+  No change to what `StandardNetwork` synthesizes: construct IDs are unchanged and rendered
+  templates were diffed as identical across the default layout, single and multi NAT, the NAT
+  instance, IPv6 dual-stack, per-group subnet tags, redshift, and endpoints disabled.
+
 ## 2.0.0
 ### Major Changes
 

@@ -1,10 +1,10 @@
 import {createHash} from 'node:crypto';
 import {Stack} from 'aws-cdk-lib';
-import {Construct} from 'constructs';
+import type {Construct} from 'constructs';
 import {LogMetricAlarm} from 'truemark-cdk-lib/aws-cloudwatch';
 import {
   ExtendedNodejsFunction,
-  ExtendedNodejsFunctionProps,
+  type ExtendedNodejsFunctionProps,
 } from 'truemark-cdk-lib/aws-lambda';
 
 /**

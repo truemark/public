@@ -1,5 +1,8 @@
+import {
+  type ListTagsCommand,
+  OpenSearchClient,
+} from '@aws-sdk/client-opensearch';
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
-import {ListTagsCommand, OpenSearchClient} from '@aws-sdk/client-opensearch';
 import {manageServiceAlarms} from '../alarm-configs/utils/service-helpers.mjs';
 import {parseOSEventAndCreateAlarms} from './opensearch-modules.mjs';
 
@@ -19,10 +22,10 @@ const DOMAIN_ARN = `arn:aws:es:us-west-2:${ACCOUNT_ID}:domain/orders-search`;
  */
 function createDomainEvent(detail: Record<string, unknown>) {
   return {
-    'source': 'aws.es',
+    source: 'aws.es',
     'detail-type': 'AWS API Call via CloudTrail',
-    'account': ACCOUNT_ID,
-    'detail': {
+    account: ACCOUNT_ID,
+    detail: {
       eventSource: 'es.amazonaws.com',
       eventName: 'CreateDomain',
       requestParameters: {domainName: 'orders-search'},

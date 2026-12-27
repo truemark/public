@@ -1,19 +1,19 @@
-import {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
-import {AutoAlarmFunction} from './auto-alarm-function';
+import {Duration, Stack} from 'aws-cdk-lib';
+import {type CronOptions, Rule, Schedule} from 'aws-cdk-lib/aws-events';
+import {LambdaFunction} from 'aws-cdk-lib/aws-events-targets';
 import {
   Effect,
-  IRole,
+  type IRole,
   PolicyStatement,
   Role,
   ServicePrincipal,
 } from 'aws-cdk-lib/aws-iam';
+import {Architecture} from 'aws-cdk-lib/aws-lambda';
+import type {IQueue} from 'aws-cdk-lib/aws-sqs';
 import {Construct} from 'constructs';
 import * as path from 'path';
-import {Duration, Stack} from 'aws-cdk-lib';
-import {Architecture} from 'aws-cdk-lib/aws-lambda';
-import {CronOptions, Rule, Schedule} from 'aws-cdk-lib/aws-events';
-import {LambdaFunction} from 'aws-cdk-lib/aws-events-targets';
-import {IQueue} from 'aws-cdk-lib/aws-sqs';
+import type {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
+import {AutoAlarmFunction} from './auto-alarm-function';
 
 export class ReAlarmProducer extends Construct {
   public readonly lambdaFunction: ExtendedNodejsFunction;

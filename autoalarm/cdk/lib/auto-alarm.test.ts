@@ -1,6 +1,6 @@
-import {beforeAll, describe, expect, test} from 'vitest';
 import {App} from 'aws-cdk-lib';
 import {Match, Template} from 'aws-cdk-lib/assertions';
+import {beforeAll, describe, expect, test} from 'vitest';
 import {AutoAlarmStack} from './auto-alarm-stack';
 import {SERVICE_DESCRIPTORS} from './service-eventbridge-subconstruct';
 
@@ -194,9 +194,9 @@ describe('AutoAlarm stack', () => {
         template.hasResourceProperties('AWS::Events::Rule', {
           Description: rule.description,
           EventPattern: {
-            'source': rule.eventPattern.source,
+            source: rule.eventPattern.source,
             'detail-type': rule.eventPattern.detailType,
-            'detail': rule.eventPattern.detail,
+            detail: rule.eventPattern.detail,
           },
           Targets: [
             Match.objectLike({

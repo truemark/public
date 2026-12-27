@@ -1,5 +1,9 @@
-import {describe, test, expect} from 'vitest';
-import {routeEvent, ParsedEventBody, RouteDecision} from './event-router.mjs';
+import {describe, expect, test} from 'vitest';
+import {
+  type ParsedEventBody,
+  type RouteDecision,
+  routeEvent,
+} from './event-router.mjs';
 import * as ServiceModules from './service-modules/_index.mjs';
 
 /**
@@ -15,15 +19,15 @@ function tagEvent(
   arn = 'arn:aws:ec2:us-west-2:123456789012:instance/i-0123456789abcdef0',
 ): ParsedEventBody {
   return {
-    'source': 'aws.tag',
+    source: 'aws.tag',
     'detail-type': 'Tag Change on Resource',
-    'resources': [arn],
-    'detail': {
+    resources: [arn],
+    detail: {
       'changed-tag-keys': ['autoalarm:enabled'],
-      'service': service,
+      service: service,
       'resource-type': resourceType,
-      'version': 1,
-      'tags': {'autoalarm:enabled': 'true'},
+      version: 1,
+      tags: {'autoalarm:enabled': 'true'},
     },
   };
 }
@@ -35,9 +39,9 @@ function cloudTrailEvent(
   extraDetail: Record<string, unknown> = {},
 ): ParsedEventBody {
   return {
-    'source': source,
+    source: source,
     'detail-type': 'AWS API Call via CloudTrail',
-    'detail': {
+    detail: {
       eventSource: eventSource,
       eventName: eventName,
       awsRegion: 'us-west-2',
@@ -61,9 +65,9 @@ function expectModule(
 describe('direct event sources', () => {
   test('aws.ecs routes to the ECS module with record and account id', () => {
     const decision = routeEvent({
-      'source': 'aws.ecs',
+      source: 'aws.ecs',
       'detail-type': 'ECS Service Action',
-      'detail': {eventName: 'SERVICE_STEADY_STATE'},
+      detail: {eventName: 'SERVICE_STEADY_STATE'},
     });
     expect(decision.name).toBe('ecs');
     expectModule(
@@ -169,9 +173,9 @@ describe('direct event sources', () => {
 describe('aws.ec2 events', () => {
   test('instance state-change notification is accumulated for batch processing', () => {
     const decision = routeEvent({
-      'source': 'aws.ec2',
+      source: 'aws.ec2',
       'detail-type': 'EC2 Instance State-change Notification',
-      'detail': {'instance-id': 'i-0123456789abcdef0', 'state': 'running'},
+      detail: {'instance-id': 'i-0123456789abcdef0', state: 'running'},
     });
     expect(decision.name).toBe('ec2-instance-state-change');
     expect(decision.action.kind).toBe('accumulate-ec2');
@@ -460,9 +464,9 @@ describe('aws.tag events', () => {
 describe('unmatched events', () => {
   test('unknown source produces a failure decision (warn + batch item failure)', () => {
     const decision = routeEvent({
-      'source': 'aws.kinesis',
+      source: 'aws.kinesis',
       'detail-type': 'AWS API Call via CloudTrail',
-      'detail': {
+      detail: {
         eventSource: 'kinesis.amazonaws.com',
         eventName: 'CreateStream',
       },

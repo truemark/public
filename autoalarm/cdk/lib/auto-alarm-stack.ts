@@ -1,8 +1,8 @@
-import {Construct} from 'constructs';
-import {AutoAlarmConstruct} from './auto-alarm-construct';
-import {ExtendedStack, ExtendedStackProps} from 'truemark-cdk-lib/aws-cdk';
-import {CronOptions} from 'aws-cdk-lib/aws-events';
+import type {CronOptions} from 'aws-cdk-lib/aws-events';
+import type {Construct} from 'constructs';
+import {ExtendedStack, type ExtendedStackProps} from 'truemark-cdk-lib/aws-cdk';
 import {version} from '../package.json';
+import {AutoAlarmConstruct} from './auto-alarm-construct';
 
 export interface ExtendedAutoAlarmProps extends ExtendedStackProps {
   readonly prometheusWorkspaceId?: string;

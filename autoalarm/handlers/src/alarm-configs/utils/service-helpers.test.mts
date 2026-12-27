@@ -1,13 +1,13 @@
-import {test, expect, describe} from 'vitest';
 import * as logging from '@nr1e/logging';
+import {describe, expect, test} from 'vitest';
+import {SQS_CONFIGS} from '../_index.mjs';
+import {buildExpectedAlarmNames} from './alarm-tools.mjs';
 import {
   buildAlarmsToDelete,
   fetchResourceTags,
   filterAlarmsToDelete,
   findArnInEvent,
 } from './service-helpers.mjs';
-import {buildExpectedAlarmNames} from './alarm-tools.mjs';
-import {SQS_CONFIGS} from '../_index.mjs';
 
 // Use the following to run tests individually:
 // npx vitest run ./alarm-configs/utils/service-helpers.test.mts

@@ -195,6 +195,65 @@ written as literals to `cdk.context.json` or the synthesized template.
 Avoid putting secret values directly on a shell command line where they
 may be retained in shell history.
 
+## Fronting OpenSearch Dashboards with AWS Verified Access
+
+`AutoSocSiemVerifiedAccess` is a separate, independently deployed stack
+that puts AWS Verified Access in front of OpenSearch Dashboards,
+authenticated against an IAM Identity Center group — no VPN, bastion, or
+Dashboards password required for authorized users. It is optional and has
+no dependency on `AutoSocSiemStack` beyond needing the OpenSearch domain
+to already exist in the same VPC.
+
+Verified Access has no native OpenSearch endpoint type, so this stack
+adapts it through an internal Application Load Balancer whose IP-type
+target group targets the OpenSearch domain's own VPC endpoint network
+interfaces directly (there is no public DNS name to target from outside
+the domain's VPC). Discover those IPs with:
+
+```bash
+aws ec2 describe-network-interfaces \
+  --filters Name=group-id,Values=<OpenSearch domain's security group id> \
+  --query 'NetworkInterfaces[].PrivateIpAddress'
+```
+
+AWS provisions one ENI per node regardless of how many actually carry
+live traffic (e.g. a single-node domain still gets multiple ENIs); the
+ALB health check matcher defaults to `200,401` and correctly routes
+around the ones that don't — OpenSearch's fine-grained access control
+rejects an unauthenticated health check with 401, which still proves the
+node is alive.
+
+```
+cdk deploy AutoSocSiemVerifiedAccess \
+  -c vaVpcId=vpc-0088fd95fe49a0e81 \
+  -c vaOpenSearchTargetIpAddresses=10.0.0.180,10.0.0.163,10.0.0.246 \
+  -c vaCertificateArn=arn:aws:acm:us-east-2:<account>:certificate/<id> \
+  -c vaApplicationDomain=siem.security-audit.internal \
+  -c vaEndpointDomainPrefix=siem \
+  -c vaAuthorizedIdentityCenterGroupIds=015ba520-e0b1-70ed-54db-f46f1e61344e
+```
+
+`vaCertificateArn` must reference a certificate (ACM or imported) that
+covers `vaApplicationDomain`; the stack does not generate or import one
+for you. `vaAuthorizedIdentityCenterGroupIds` is matched against **IAM
+Identity Center groups**, not permission sets — permission sets control
+AWS console/API access and are not visible to Verified Access's Cedar
+policy evaluation at all.
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `vaVpcId` | *(required to enable this stack)* | VPC id the OpenSearch domain and its node ENIs live in. Leaving this unset skips synthesizing `AutoSocSiemVerifiedAccess` entirely. |
+| `vaSubnetIds` | *(the looked-up VPC's own default subnets)* | Comma-separated subnet ids to place the ALB adapter and Verified Access endpoint in. |
+| `vaOpenSearchTargetIpAddresses` | *(required)* | Comma-separated private IPs of the OpenSearch domain's VPC endpoint network interfaces. |
+| `vaOpenSearchPort` | `443` | Port the OpenSearch domain's node ENIs listen on. |
+| `vaCertificateArn` | *(required)* | ARN of the TLS certificate covering `vaApplicationDomain`, used for both the ALB listener and the Verified Access endpoint's domain certificate. |
+| `vaApplicationDomain` | *(required)* | DNS name users will use to reach OpenSearch Dashboards. |
+| `vaEndpointDomainPrefix` | *(required)* | Subdomain prefix Verified Access generates its own DNS name under. |
+| `vaAuthorizedIdentityCenterGroupIds` | *(empty)* | Comma-separated IAM Identity Center group ids authorized to connect. Builds the default Cedar policy (`context.idc.groups has "<id>"`, OR'd across all ids). Required unless you pass a fully custom policy document through the construct's `policyDocument` prop directly. |
+| `vaFipsEnabled` | `false` | Enables FIPS 140-2 validated endpoints on the Verified Access instance. This can only be set when the instance is created — there is no API to add or remove it afterward, so changing this flag replaces the instance (and everything attached to it). |
+| `vaHealthCheckHttpCodes` | `200,401` | HTTP status codes the ALB target group health check treats as healthy. |
+| `vaAllowedCidr` | *(the VPC's own CIDR block)* | CIDR allowed to reach the ALB and Verified Access endpoint on 443. |
+
 ## Customizing the SIEM template itself
 
 By default (`AesSiemTemplateSource.UPSTREAM`, the default when

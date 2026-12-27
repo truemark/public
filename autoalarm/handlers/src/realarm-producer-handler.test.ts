@@ -1,11 +1,11 @@
-import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
 import {
   CloudWatchClient,
   DescribeAlarmsCommand,
   ListTagsForResourceCommand,
 } from '@aws-sdk/client-cloudwatch';
 import {SQSClient} from '@aws-sdk/client-sqs';
-import {Context} from 'aws-lambda';
+import type {Context} from 'aws-lambda';
+import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
 import {handler} from './realarm-producer-handler.mjs';
 
 /**

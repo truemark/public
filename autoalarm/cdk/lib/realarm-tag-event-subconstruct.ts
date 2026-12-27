@@ -1,20 +1,20 @@
-import {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
-import {AutoAlarmFunction} from './auto-alarm-function';
+import {Duration} from 'aws-cdk-lib';
+import {Rule} from 'aws-cdk-lib/aws-events';
+import {SqsQueue} from 'aws-cdk-lib/aws-events-targets';
 import {
   Effect,
-  IRole,
+  type IRole,
   PolicyStatement,
   Role,
   ServicePrincipal,
 } from 'aws-cdk-lib/aws-iam';
-import {Construct} from 'constructs';
-import * as path from 'path';
-import {Duration} from 'aws-cdk-lib';
 import {Architecture} from 'aws-cdk-lib/aws-lambda';
 import {SqsEventSource} from 'aws-cdk-lib/aws-lambda-event-sources';
-import {Rule} from 'aws-cdk-lib/aws-events';
-import {SqsQueue} from 'aws-cdk-lib/aws-events-targets';
-import {IQueue} from 'aws-cdk-lib/aws-sqs';
+import type {IQueue} from 'aws-cdk-lib/aws-sqs';
+import {Construct} from 'constructs';
+import * as path from 'path';
+import type {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
+import {AutoAlarmFunction} from './auto-alarm-function';
 import {NoBreachingExtendedQueue} from './extended-libs-subconstruct';
 
 export class ReAlarmTagEventHandler extends Construct {
@@ -224,7 +224,7 @@ export class ReAlarmTagEventHandler extends Construct {
         source: ['aws.tag'],
         detailType: ['Tag Change on Resource'],
         detail: {
-          'service': ['cloudwatch'],
+          service: ['cloudwatch'],
           'resource-type': ['alarm'],
           'changed-tag-keys': [
             'autoalarm:re-alarm-minutes',

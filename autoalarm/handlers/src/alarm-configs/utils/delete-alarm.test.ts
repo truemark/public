@@ -1,6 +1,6 @@
-import {afterEach, describe, expect, test, vi} from 'vitest';
 import {CloudWatchClient, ResourceNotFound} from '@aws-sdk/client-cloudwatch';
 import * as logging from '@nr1e/logging';
+import {afterEach, describe, expect, test, vi} from 'vitest';
 import {deleteAlarm} from './alarm-tools.mjs';
 
 // alarm-tools only gets a child logger; a handler initializes the root one.

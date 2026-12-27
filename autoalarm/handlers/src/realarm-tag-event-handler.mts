@@ -1,23 +1,23 @@
 import {
+  CloudWatchClient,
+  DescribeAlarmsCommand,
+  type Tag,
+} from '@aws-sdk/client-cloudwatch';
+import {
+  DeleteRuleCommand,
+  EventBridgeClient,
+  PutRuleCommand,
+  PutTargetsCommand,
+  RemoveTargetsCommand,
+} from '@aws-sdk/client-eventbridge';
+import * as logging from '@nr1e/logging';
+import type {
   Handler,
   SQSBatchItemFailure,
   SQSBatchResponse,
   SQSEvent,
   SQSRecord,
 } from 'aws-lambda';
-import {
-  CloudWatchClient,
-  DescribeAlarmsCommand,
-  Tag,
-} from '@aws-sdk/client-cloudwatch';
-import {
-  EventBridgeClient,
-  PutTargetsCommand,
-  PutRuleCommand,
-  DeleteRuleCommand,
-  RemoveTargetsCommand,
-} from '@aws-sdk/client-eventbridge';
-import * as logging from '@nr1e/logging';
 import * as crypto from 'crypto';
 
 // Initialize logging
@@ -229,7 +229,6 @@ export const handler: Handler = async (
   const batchItemFailures: SQSBatchItemFailure[] = [];
   const batchItemBodies: SQSRecord[] = [];
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const actualEvent = 'event' in event ? (event as any).event : event;
 
   if (!actualEvent?.Records) {
