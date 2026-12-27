@@ -41,7 +41,7 @@ dependencies {
 
     // JDBC drivers. Every driver listed here is packaged into the function
     // under lib/ and discovered at runtime through java.sql.DriverManager.
-    runtimeOnly("org.postgresql:postgresql:42.7.14")
+    runtimeOnly("org.postgresql:postgresql:42.7.15")
     // Used for both MySQL and MariaDB targets.
     runtimeOnly("org.mariadb.jdbc:mariadb-java-client:3.5.11")
     runtimeOnly("com.oracle.database.jdbc:ojdbc17:23.26.4.0.0")
