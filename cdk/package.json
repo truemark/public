@@ -1,7 +1,7 @@
 {
   "name": "truemark-cdk-lib",
   "description": "AWS CDK constructs created by TrueMark",
-  "version": "1.22.13",
+  "version": "2.3.0",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "typesVersions": {
@@ -51,11 +51,17 @@
       "aws-patterns-wordpress": [
         "./dist/aws-patterns-wordpress/index.d.ts"
       ],
+      "aws-rds": [
+        "./dist/aws-rds/index.d.ts"
+      ],
       "aws-route53": [
         "./dist/aws-route53/index.d.ts"
       ],
       "aws-s3": [
         "./dist/aws-s3/index.d.ts"
+      ],
+      "aws-securitylake": [
+        "./dist/aws-securitylake/index.d.ts"
       ],
       "aws-ses": [
         "./dist/aws-ses/index.d.ts"
@@ -66,17 +72,26 @@
       "aws-ssm": [
         "./dist/aws-ssm/index.d.ts"
       ],
+      "aws-ssm-activation": [
+        "./dist/aws-ssm-activation/index.d.ts"
+      ],
       "aws-tags": [
         "./dist/aws-tags/index.d.ts"
       ],
       "aws-vpc": [
         "./dist/aws-vpc/index.d.ts"
       ],
+      "aws-workspaces": [
+        "./dist/aws-workspaces/index.d.ts"
+      ],
       "aws-wafv2": [
         "./dist/aws-wafv2/index.d.ts"
       ],
       "helpers": [
         "./dist/helpers/index.d.ts"
+      ],
+      "aws-opensearchserverless": [
+        "./dist/aws-opensearchserverless/index.d.ts"
       ]
     }
   },
@@ -93,30 +108,26 @@
     "dist"
   ],
   "scripts": {
-    "prebuild": "prettier --check . && eslint .",
     "build": "tsc",
-    "watch": "tsc -w",
-    "test": "vitest run src/*",
     "clean": "rm -rf dist",
-    "fmt": "prettier --write ."
+    "fix": "biome check --write .",
+    "fmt": "biome format --write .",
+    "prebuild": "biome check",
+    "test": "vitest run --testTimeout=30000 src/*",
+    "watch": "tsc -w"
   },
   "devDependencies": {
-    "@aws-sdk/util-dynamodb": "catalog:",
     "@aws-sdk/client-dynamodb": "catalog:",
     "@aws-sdk/client-elastic-load-balancing-v2": "catalog:",
-    "@eslint/js": "catalog:",
+    "@aws-sdk/util-dynamodb": "catalog:",
+    "@biomejs/biome": "catalog:",
     "@opensearch-project/opensearch": "catalog:",
     "@types/node": "catalog:",
     "esbuild": "catalog:",
-    "eslint": "catalog:",
-    "prettier": "catalog:",
-    "ts-node": "catalog:",
     "typescript": "catalog:",
-    "typescript-eslint": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@aws-sdk/credential-provider-node": "catalog:",
     "@aws-cdk/aws-lambda-go-alpha": "catalog:",
     "@aws-cdk/aws-lambda-python-alpha": "catalog:",
     "@aws-cdk/aws-redshift-alpha": "catalog:",
@@ -182,6 +193,10 @@
       "types": "./dist/aws-patterns-autobackup/index.d.ts",
       "default": "./dist/aws-patterns-autobackup/index.js"
     },
+    "./aws-patterns-workspaces": {
+      "types": "./dist/aws-patterns-workspaces/index.d.ts",
+      "default": "./dist/aws-patterns-workspaces/index.js"
+    },
     "./aws-patterns-domain-redirect": {
       "types": "./dist/aws-patterns-domain-redirect/index.d.ts",
       "default": "./dist/aws-patterns-domain-redirect/index.js"
@@ -194,6 +209,10 @@
       "types": "./dist/aws-patterns-wordpress/index.d.ts",
       "default": "./dist/aws-patterns-wordpress/index.js"
     },
+    "./aws-rds": {
+      "types": "./dist/aws-rds/index.d.ts",
+      "default": "./dist/aws-rds/index.js"
+    },
     "./aws-route53": {
       "types": "./dist/aws-route53/index.d.ts",
       "default": "./dist/aws-route53/index.js"
@@ -201,6 +220,10 @@
     "./aws-s3": {
       "types": "./dist/aws-s3/index.d.ts",
       "default": "./dist/aws-s3/index.js"
+    },
+    "./aws-securitylake": {
+      "types": "./dist/aws-securitylake/index.d.ts",
+      "default": "./dist/aws-securitylake/index.js"
     },
     "./aws-ses": {
       "types": "./dist/aws-ses/index.d.ts",
@@ -214,6 +237,10 @@
       "types": "./dist/aws-ssm/index.d.ts",
       "default": "./dist/aws-ssm/index.js"
     },
+    "./aws-ssm-activation": {
+      "types": "./dist/aws-ssm-activation/index.d.ts",
+      "default": "./dist/aws-ssm-activation/index.js"
+    },
     "./aws-tags": {
       "types": "./dist/aws-tags/index.d.ts",
       "default": "./dist/aws-tags/index.js"
@@ -222,6 +249,10 @@
       "types": "./dist/aws-vpc/index.d.ts",
       "default": "./dist/aws-vpc/index.js"
     },
+    "./aws-workspaces": {
+      "types": "./dist/aws-workspaces/index.d.ts",
+      "default": "./dist/aws-workspaces/index.js"
+    },
     "./aws-wafv2": {
       "types": "./dist/aws-wafv2/index.d.ts",
       "default": "./dist/aws-wafv2/index.js"
@@ -229,6 +260,10 @@
     "./helpers": {
       "types": "./dist/helpers/index.d.ts",
       "default": "./dist/helpers/index.js"
+    },
+    "./aws-opensearchserverless": {
+      "types": "./dist/aws-opensearchserverless/index.d.ts",
+      "default": "./dist/aws-opensearchserverless/index.js"
     }
   }
 }

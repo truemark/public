@@ -1,38 +1,37 @@
-import {Construct} from 'constructs';
-import {FunctionAlarms, FunctionAlarmsOptions} from './function-alarms';
-import {FunctionDeployment} from './function-deployment';
-import {DeployedFunctionOptions} from './extended-function';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import {Duration, Stack} from 'aws-cdk-lib';
+import {Effect, PolicyStatement} from 'aws-cdk-lib/aws-iam';
 import {
   Architecture,
   LayerVersion,
   LoggingFormat,
   Runtime,
 } from 'aws-cdk-lib/aws-lambda';
-import {Duration, Stack} from 'aws-cdk-lib';
-import {Effect, PolicyStatement} from 'aws-cdk-lib/aws-iam';
-import * as fs from 'fs';
-import * as path from 'path';
 import {
   NodejsFunction,
-  NodejsFunctionProps,
+  type NodejsFunctionProps,
   OutputFormat,
 } from 'aws-cdk-lib/aws-lambda-nodejs';
-import {OtelLambdaConfig} from './otel/otel-types';
+import type {Construct} from 'constructs';
+import type {DeployedFunctionOptions} from './extended-function';
+import {FunctionAlarms, type FunctionAlarmsOptions} from './function-alarms';
+import {FunctionDeployment} from './function-deployment';
+import {
+  configureLogGroupForFunction,
+  type FunctionLogOptions,
+} from './function-log-options';
 import {
   DEFAULT_APPLICATION_METRICS_NAMESPACE,
   initializeOtelConfigDataFromSSM,
 } from './otel/otel-collector-layer-utils';
-import {
-  configureLogGroupForFunction,
-  FunctionLogOptions,
-} from './function-log-options';
+import type {OtelLambdaConfig} from './otel/otel-types';
 
 /**
  * Properties for ExtendedNodejsFunction.
  */
 export interface ExtendedNodejsFunctionProps
-  extends
-    NodejsFunctionProps,
+  extends NodejsFunctionProps,
     FunctionAlarmsOptions,
     DeployedFunctionOptions,
     FunctionLogOptions {
@@ -84,7 +83,7 @@ export class ExtendedNodejsFunction extends NodejsFunction {
         scope,
         `${id}OpenTelemetryNodeJsLayer`,
         otelLayerVersionArn ??
-          `arn:aws:lambda:${region}:901920570463:layer:aws-otel-nodejs-${architecture.name}-ver-1-30-2:1`,
+          `arn:aws:lambda:${region}:901920570463:layer:aws-otel-nodejs-${architecture.name}-ver-1-30-2:6`,
       );
       const {otelSsmCollectorConfigLayer, workspaceId} =
         otelConfig?.ssmConfigContentParam
@@ -109,7 +108,11 @@ export class ExtendedNodejsFunction extends NodejsFunction {
       architecture,
       memorySize: 768, // change default from 128
       timeout: Duration.seconds(30), // change default from 3
-      runtime: Runtime.NODEJS_22_X,
+      // nodejs24.x removes callback-based handlers and the `context.succeed`,
+      // `context.fail`, `context.done` and `context.callbackWaitsForEmptyEventLoop`
+      // APIs. Handlers that still rely on those must either migrate to async or
+      // pin `runtime: Runtime.NODEJS_22_X` until they do.
+      runtime: Runtime.NODEJS_24_X,
       depsLockFilePath: ExtendedNodejsFunction.findDepsLockFile(props.entry),
       ...props,
       loggingFormat: props.loggingFormat ?? LoggingFormat.JSON,
@@ -205,9 +208,9 @@ export class ExtendedNodejsFunction extends NodejsFunction {
       );
     }
     this.alarms = new FunctionAlarms(this, 'Alarms', {
+      ...props,
       function: this,
       logGroup: this.logGroup,
-      ...props,
     });
 
     if (props.deploymentOptions?.createDeployment ?? false) {

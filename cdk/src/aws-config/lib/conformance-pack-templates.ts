@@ -5,17 +5,17 @@
  */
 export const CONFORMANCE_PACK_TEMPLATES: Record<string, string> = {
   'nist-800-171': 'Operational-Best-Practices-for-NIST-800-171.yaml',
-  'hipaa': 'Operational-Best-Practices-for-HIPAA-Security.yaml',
+  hipaa: 'Operational-Best-Practices-for-HIPAA-Security.yaml',
   'pci-dss': 'Operational-Best-Practices-for-PCI-DSS.yaml',
   'pci-dss-4-0-include-global':
     'Operational-Best-Practices-for-PCI-DSS-v4.0-including-global-resourcetypes.yml',
   'pci-dss-4-0-without-global':
     'Operational-Best-Practices-for-PCI-DSS-v4.0-excluding-global-resourcetypes.yml',
-  'sox': 'Operational-Best-Practices-for-SOX.yaml',
+  sox: 'Operational-Best-Practices-for-SOX.yaml',
   'fedramp-low': 'Operational-Best-Practices-for-FedRAMP-Low.yaml',
   'fedramp-moderate': 'Operational-Best-Practices-for-FedRAMP-Moderate.yaml',
   'fedramp-high': 'Operational-Best-Practices-for-FedRAMP-HighPart1.yaml',
-  'cis': 'Operational-Best-Practices-for-CIS.yaml',
+  cis: 'Operational-Best-Practices-for-CIS.yaml',
   'cis-aws-v1.4-level1':
     'Operational-Best-Practices-for-CIS-AWS-v1.4-Level1.yaml',
   'cis-aws-v1.4-level2':
@@ -30,11 +30,11 @@ export const CONFORMANCE_PACK_TEMPLATES: Record<string, string> = {
   'cmmc-level-5': 'Operational-Best-Practices-for-CMMC-Level-5.yaml',
   'aws-well-architected':
     'Operational-Best-Practices-for-AWS-Well-Architected-Security-Pillar.yaml',
-  'cjis': 'Operational-Best-Practices-for-CJIS.yaml',
-  'ffiec': 'Operational-Best-Practices-for-FFIEC.yaml',
+  cjis: 'Operational-Best-Practices-for-CJIS.yaml',
+  ffiec: 'Operational-Best-Practices-for-FFIEC.yaml',
   'gramm-leach-bliley':
     'Operational-Best-Practices-for-Gramm-Leach-Bliley-Act.yaml',
-  'nydfs': 'Operational-Best-Practices-for-NYDFS-23-NYCRR-500.yaml',
+  nydfs: 'Operational-Best-Practices-for-NYDFS-23-NYCRR-500.yaml',
   'apra-cpg-234': 'Operational-Best-Practices-for-APRA-CPG-234.yaml',
   'mas-trmg': 'Operational-Best-Practices-for-MAS-TRMG.yaml',
   'rbi-basic-cyber':
@@ -47,7 +47,7 @@ export const CONFORMANCE_PACK_TEMPLATES: Record<string, string> = {
   'acsc-essential8': 'Operational-Best-Practices-for-ACSC-Essential8.yaml',
   'acsc-ism': 'Operational-Best-Practices-for-ACSC-ISM.yaml',
   'cccs-medium': 'Operational-Best-Practices-for-CCCS-Medium.yaml',
-  'nzism': 'Operational-Best-Practices-for-NZISM.yaml',
+  nzism: 'Operational-Best-Practices-for-NZISM.yaml',
   'germany-c5': 'Operational-Best-Practices-for-Germany-C5.yaml',
   'ccn-ens-low': 'Operational-Best-Practices-for-CCN-ENS-Low.yaml',
   'ccn-ens-medium': 'Operational-Best-Practices-for-CCN-ENS-Medium.yaml',

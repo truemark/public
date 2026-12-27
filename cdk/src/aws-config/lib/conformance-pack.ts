@@ -1,14 +1,14 @@
-import {Construct} from 'constructs';
-import {CfnConformancePack} from 'aws-cdk-lib/aws-config';
-import {IBucket} from 'aws-cdk-lib/aws-s3';
-import {getConformancePackTemplateUrl} from './conformance-pack-templates';
 import {CustomResource, Duration} from 'aws-cdk-lib';
-import {Provider} from 'aws-cdk-lib/custom-resources';
+import {CfnConformancePack} from 'aws-cdk-lib/aws-config';
 import {
-  Runtime,
   Code,
   Function as LambdaFunction,
+  Runtime,
 } from 'aws-cdk-lib/aws-lambda';
+import type {IBucket} from 'aws-cdk-lib/aws-s3';
+import {Provider} from 'aws-cdk-lib/custom-resources';
+import {Construct} from 'constructs';
+import {getConformancePackTemplateUrl} from './conformance-pack-templates';
 
 /**
  * Input parameters for a conformance pack.

@@ -1,9 +1,9 @@
-import {Construct} from 'constructs';
 import {
   CfnConfigurationRecorder,
   CfnDeliveryChannel,
 } from 'aws-cdk-lib/aws-config';
-import {IBucket} from 'aws-cdk-lib/aws-s3';
+import type {IBucket} from 'aws-cdk-lib/aws-s3';
+import {Construct} from 'constructs';
 
 /**
  * Properties for ConfigRecorder construct.

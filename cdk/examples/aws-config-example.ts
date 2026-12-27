@@ -5,16 +5,16 @@
  * for compliance monitoring using the TrueMark CDK library.
  */
 
-import {Stack, StackProps} from 'aws-cdk-lib';
-import {Construct} from 'constructs';
+import {Stack, type StackProps} from 'aws-cdk-lib';
+import {ManagedPolicy, Role, ServicePrincipal} from 'aws-cdk-lib/aws-iam';
+import {BlockPublicAccess, Bucket, BucketEncryption} from 'aws-cdk-lib/aws-s3';
+import type {Construct} from 'constructs';
 import {
-  ConformancePack,
-  OrganizationConformancePack,
   ConfigRecorder,
+  ConformancePack,
   DeliveryChannel,
+  OrganizationConformancePack,
 } from '../src/aws-config';
-import {Role, ServicePrincipal, ManagedPolicy} from 'aws-cdk-lib/aws-iam';
-import {Bucket, BlockPublicAccess, BucketEncryption} from 'aws-cdk-lib/aws-s3';
 
 /**
  * Example 1: Basic Conformance Pack Deployment

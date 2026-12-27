@@ -1,0 +1,43 @@
+{
+  "name": "autostate-cdk",
+  "version": "1.2.3",
+  "private": true,
+  "description": "An AWS CDK project that automatically starts, stops, reboots and terminates resources through tags.",
+  "homepage": "https://github.com/truemark/public/tree/main/autostate",
+  "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:truemark/public.git"
+  },
+  "bin": {
+    "autostate": "bin/autostate.js"
+  },
+  "scripts": {
+    "prebuild": "biome check",
+    "build": "tsc",
+    "watch": "tsc -w",
+    "test": "vitest run --testTimeout=30000",
+    "cdk": "cdk",
+    "fix": "biome check --write .",
+    "fmt": "biome format --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "@types/node": "catalog:",
+    "autostate-handlers": "workspace:",
+    "aws-cdk": "catalog:",
+    "esbuild": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "catalog:",
+    "constructs": "catalog:",
+    "source-map-support": "catalog:",
+    "truemark-cdk-lib": "workspace:"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

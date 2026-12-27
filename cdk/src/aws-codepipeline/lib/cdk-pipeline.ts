@@ -1,35 +1,35 @@
-import {Construct} from 'constructs';
-import {
-  CfnPipeline,
-  GitPushFilter,
-  Pipeline,
-  PipelineType,
-} from 'aws-cdk-lib/aws-codepipeline';
-import {Key} from 'aws-cdk-lib/aws-kms';
-import {ArtifactBucket} from './artifact-bucket';
-import {
-  AddStageOpts,
-  CodePipeline,
-  CodePipelineSource,
-  IFileSetProducer,
-  ShellStep,
-  StageDeployment,
-  Wave,
-  WaveOptions,
-} from 'aws-cdk-lib/pipelines';
+import {Arn, Stack, type Stage} from 'aws-cdk-lib';
+import type {ISlackChannelConfiguration} from 'aws-cdk-lib/aws-chatbot';
 import {
   BuildSpec,
   ComputeType,
-  IBuildImage,
+  type IBuildImage,
   LinuxBuildImage,
 } from 'aws-cdk-lib/aws-codebuild';
-import {PipelineNotificationRule} from './pipeline-notification-rule';
-import {Arn, Stack, Stage} from 'aws-cdk-lib';
 import {Repository} from 'aws-cdk-lib/aws-codecommit';
-import {NodePackageManager} from './enums';
+import {
+  type CfnPipeline,
+  type GitPushFilter,
+  Pipeline,
+  PipelineType,
+} from 'aws-cdk-lib/aws-codepipeline';
 import {Effect, PolicyStatement} from 'aws-cdk-lib/aws-iam';
-import {ISlackChannelConfiguration} from 'aws-cdk-lib/aws-chatbot';
-import {ITopic} from 'aws-cdk-lib/aws-sns';
+import {Key} from 'aws-cdk-lib/aws-kms';
+import type {ITopic} from 'aws-cdk-lib/aws-sns';
+import {
+  type AddStageOpts,
+  CodePipeline,
+  CodePipelineSource,
+  type IFileSetProducer,
+  ShellStep,
+  type StageDeployment,
+  type Wave,
+  type WaveOptions,
+} from 'aws-cdk-lib/pipelines';
+import {Construct} from 'constructs';
+import {ArtifactBucket} from './artifact-bucket';
+import {NodePackageManager} from './enums';
+import {PipelineNotificationRule} from './pipeline-notification-rule';
 
 /**
  * Node runtimes supported by CodebBuild
@@ -372,7 +372,7 @@ export class CdkPipeline extends Construct {
         ...(props.preBuildCommands ?? []),
         'pnpm run build',
         'pnpm run test',
-        `pnpx cdk synth ${stackName}`,
+        `pnpm exec cdk synth ${stackName}`,
       ];
     } else if (commands === undefined) {
       commands = [
@@ -491,7 +491,7 @@ export class CdkPipeline extends Construct {
                 dotnet: props.dotnetVersion,
                 python: props.pythonVersion,
               },
-              'commands': ['npm config set fund false', 'npm -g i esbuild']
+              commands: ['npm config set fund false', 'npm -g i esbuild']
                 .concat(props.additionalInstallCommands ?? [])
                 .concat(['node --version']),
             },
@@ -502,6 +502,27 @@ export class CdkPipeline extends Construct {
           privileged: !(props.computeType?.includes('LAMBDA') ?? false),
           computeType: props.computeType ?? ComputeType.SMALL,
           buildImage: props.buildImage ?? LinuxBuildImage.AMAZON_LINUX_2_5,
+          environmentVariables: {
+            // pnpm 11 defaults minimumReleaseAge to 1440 (a 1-day publish
+            // cooldown), which breaks aws-cdk-lib NodejsFunction bundling: that
+            // runs an isolated `pnpm install` over a copy of the workspace
+            // lockfile without the workspace's minimumReleaseAgeExclude, so a
+            // freshly published dependency fails the cooldown check. The
+            // default pnpm commands install the workspace from the committed
+            // lockfile (--frozen-lockfile) and run the lockfile-installed CDK
+            // CLI (`pnpm exec cdk`), so those steps resolve no new versions.
+            // Bundling does: its isolated install passes
+            // --no-prefer-frozen-lockfile over a generated package.json, so it
+            // can resolve versions outside the reviewed lockfile, within the
+            // declared ranges. This override removes the cooldown from those
+            // bundling-time resolutions, and from custom commands that resolve
+            // packages outside the lockfile (e.g. `pnpm dlx`). That is the
+            // trade-off for bundling working at all; pin bundled `nodeModules`
+            // to exact versions where that matters.
+            // pnpm reads its own settings only from the PNPM_CONFIG_ prefix,
+            // not NPM_CONFIG_.
+            PNPM_CONFIG_MINIMUM_RELEASE_AGE: {value: '0'},
+          },
         },
         rolePolicy,
       },
@@ -548,27 +569,45 @@ export class CdkPipeline extends Construct {
 
     // Apply GitPushFilter if provided
     if (props.gitPushFilter && props.gitPushFilter.length > 0) {
+      if (props.connectionArn === undefined) {
+        throw new Error(
+          'gitPushFilter is only supported when a CodeStar connection is used (set connectionArn).',
+        );
+      }
       const cfnPipeline = underlyingPipeline.node.defaultChild as CfnPipeline;
-      cfnPipeline.addPropertyOverride(
-        'Stages.0.Actions.0.Configuration.TriggerConfiguration.GitConfiguration.Push',
-        props.gitPushFilter.map((filter) => ({
-          Branches: filter.branchesIncludes
-            ? {Includes: filter.branchesIncludes}
-            : filter.branchesExcludes
-              ? {Excludes: filter.branchesExcludes}
-              : undefined,
-          FilePaths: filter.filePathsIncludes
-            ? {Includes: filter.filePathsIncludes}
-            : filter.filePathsExcludes
-              ? {Excludes: filter.filePathsExcludes}
-              : undefined,
-          Tags: filter.tagsIncludes
-            ? {Includes: filter.tagsIncludes}
-            : filter.tagsExcludes
-              ? {Excludes: filter.tagsExcludes}
-              : undefined,
-        })),
+      const sourceActionName = props.repository.replace(
+        /[^A-Za-z0-9.@\-_]+/g,
+        '_',
       );
+      const criteria = (
+        includes: string[] | undefined,
+        excludes: string[] | undefined,
+      ) =>
+        includes?.length || excludes?.length
+          ? {
+              Includes: includes?.length ? includes : undefined,
+              Excludes: excludes?.length ? excludes : undefined,
+            }
+          : undefined;
+      cfnPipeline.addPropertyOverride('Triggers', [
+        {
+          ProviderType: 'CodeStarSourceConnection',
+          GitConfiguration: {
+            SourceActionName: sourceActionName,
+            Push: props.gitPushFilter.map((filter) => ({
+              Branches: criteria(
+                filter.branchesIncludes,
+                filter.branchesExcludes,
+              ),
+              FilePaths: criteria(
+                filter.filePathsIncludes,
+                filter.filePathsExcludes,
+              ),
+              Tags: criteria(filter.tagsIncludes, filter.tagsExcludes),
+            })),
+          },
+        },
+      ]);
     }
 
     // Handle pipeline notifications

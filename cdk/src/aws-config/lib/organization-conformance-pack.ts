@@ -1,14 +1,14 @@
-import {Construct} from 'constructs';
-import {CfnOrganizationConformancePack} from 'aws-cdk-lib/aws-config';
-import {getConformancePackTemplateUrl} from './conformance-pack-templates';
 import {CustomResource, Duration} from 'aws-cdk-lib';
-import {Provider} from 'aws-cdk-lib/custom-resources';
+import {CfnOrganizationConformancePack} from 'aws-cdk-lib/aws-config';
 import {
-  Runtime,
   Code,
   Function as LambdaFunction,
+  Runtime,
 } from 'aws-cdk-lib/aws-lambda';
-import {ConformancePackProps} from './conformance-pack';
+import {Provider} from 'aws-cdk-lib/custom-resources';
+import {Construct} from 'constructs';
+import type {ConformancePackProps} from './conformance-pack';
+import {getConformancePackTemplateUrl} from './conformance-pack-templates';
 
 /**
  * Properties for OrganizationConformancePack construct.

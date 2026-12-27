@@ -4,9 +4,9 @@ import {
   ComparisonOperator,
   TreatMissingData,
 } from 'aws-cdk-lib/aws-cloudwatch';
-import {IKey} from 'aws-cdk-lib/aws-kms';
+import type {IKey} from 'aws-cdk-lib/aws-kms';
 import {Queue, QueueEncryption} from 'aws-cdk-lib/aws-sqs';
-import {Construct} from 'constructs';
+import type {Construct} from 'constructs';
 
 /**
  * Properties for a StandardDeadLetterQueue.
@@ -95,7 +95,9 @@ export class StandardDeadLetterQueue extends Queue {
       metric: this.metricApproximateNumberOfMessagesVisible(),
       threshold: props?.alarmThreshold ?? 1,
       evaluationPeriods: 1,
-      treatMissingData: TreatMissingData.IGNORE,
+      // SQS stops publishing metrics for idle queues, which would otherwise
+      // leave the alarm stuck in its last state after the queue is emptied.
+      treatMissingData: TreatMissingData.NOT_BREACHING,
       comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
     });
   }

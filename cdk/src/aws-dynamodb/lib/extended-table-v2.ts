@@ -1,17 +1,19 @@
 import {
-  GlobalSecondaryIndexPropsV2,
-  TablePropsV2,
+  type GlobalSecondaryIndexPropsV2,
+  type TablePropsV2,
   TableV2,
 } from 'aws-cdk-lib/aws-dynamodb';
-import {ExtendedConstructProps} from '../../aws-cdk/index';
-import {TableAlarms, TableAlarmsOptions} from './table-alarms';
-import {Construct} from 'constructs';
+import type {Construct} from 'constructs';
+import type {ExtendedConstructProps} from '../../aws-cdk/index';
+import {TableAlarms, type TableAlarmsOptions} from './table-alarms';
 
 /**
  * Properties for ExtendedTableV2.
  */
 export interface ExtendedTablePropsV2
-  extends TablePropsV2, TableAlarmsOptions, ExtendedConstructProps {}
+  extends TablePropsV2,
+    TableAlarmsOptions,
+    ExtendedConstructProps {}
 
 /**
  * DynamoDB Table with CloudWatch Alarms.
@@ -22,10 +24,14 @@ export class ExtendedTableV2 extends TableV2 {
     super(scope, id, props);
 
     if (props.createAlarms ?? true) {
-      new TableAlarms(this, 'Alarms', {
+      this.tableAlarms = new TableAlarms(this, 'Alarms', {
         table: this,
         ...props,
       });
+      // TableV2 adds these indexes inside super(), before tableAlarms exists.
+      for (const index of props.globalSecondaryIndexes ?? []) {
+        this.tableAlarms.addGlobalSecondaryIndexMonitoring(index.indexName);
+      }
     }
   }
 
