@@ -148,8 +148,8 @@ export interface StandardQueueProps
   /**
    * Use a SHA-256 hash of the message body as the deduplication ID when a
    * producer does not send one. Only valid with `fifo: true`. Applies to the
-   * queue only: messages moved to the dead letter queue keep their
-   * deduplication ID.
+   * queue only: SQS uses the original message ID as the deduplication ID of a
+   * message it moves to the dead letter queue.
    *
    * @default false
    */
@@ -179,13 +179,18 @@ export interface StandardQueueProps
    * visible messages >= 1 over one 5-minute period, no name, no actions).
    *
    * By default the queue's alarms (`QueueAlarms`) also create a critical alarm
-   * on the dead letter queue's visible messages (`deadLetterQueueMaxSize`,
-   * default 0), named and sent to the `criticalAlarmOptions` topics and actions,
-   * so the dead letter queue carries two alarms for the same condition. Set this
-   * to false to keep only the `QueueAlarms` one. Doing so on an existing stack
-   * deletes the dead letter queue's own alarm; nothing else changes. If you also
-   * set `createAlarms: false` or `deadLetterQueueMaxSize: -1`, nothing alarms on
-   * the dead letter queue.
+   * on the dead letter queue's visible messages
+   * (`criticalAlarmOptions.deadLetterQueueMaxSize`, default 0), named and sent to
+   * the `criticalAlarmOptions` topics and actions, so the dead letter queue
+   * carries two alarms for the same condition. Set this to false to keep only the
+   * `QueueAlarms` one, which by default alarms after 15 minutes rather than 5.
+   * Doing so on an existing stack deletes the dead letter queue's own alarm;
+   * nothing else changes.
+   *
+   * With this set to false, `createAlarms: false` leaves no alarms on the dead
+   * letter queue. `criticalAlarmOptions.deadLetterQueueMaxSize: -1` removes only
+   * the critical depth alarm; other dead letter queue alarms you configured
+   * remain.
    *
    * @default true
    */

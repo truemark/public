@@ -19,12 +19,15 @@
 - aws-sqs: a `StandardQueue` with a dead letter queue carries two alarms on the dead letter
   queue's visible messages: the `StandardDeadLetterQueue` alarm (>= 1 over one 5-minute
   period, unnamed, no actions) and the `QueueAlarms` critical alarm
-  (`<prefix>-DLQ-Queue-Message-Count-Max-Critical`, `deadLetterQueueMaxSize`, sent to the
-  `criticalAlarmOptions` topics and actions). The new `createDeadLetterQueueAlarm: false`
+  (`<prefix>-DLQ-Queue-Message-Count-Max-Critical`, set by
+  `criticalAlarmOptions.deadLetterQueueMaxSize`, sent to the `criticalAlarmOptions` topics
+  and actions). The new `createDeadLetterQueueAlarm: false`
   keeps only the `QueueAlarms` one. The default is unchanged (both alarms), so upgrading
   changes no template; opting in deletes the dead letter queue's own alarm (logical ID
-  `<id>DlqAlarm…`) and nothing else. If you also set `createAlarms: false` or
-  `deadLetterQueueMaxSize: -1`, nothing alarms on the dead letter queue.
+  `<id>DlqAlarm…`) and nothing else. The remaining alarm goes to ALARM after 15 minutes by
+  default rather than 5. If you also set `createAlarms: false`, nothing alarms on the dead
+  letter queue; `criticalAlarmOptions.deadLetterQueueMaxSize: -1` removes only the critical
+  depth alarm and leaves any other dead letter queue alarms you configured.
 - aws-sqs: `StandardDeadLetterQueue` takes an optional `createAlarm` (default `true`).
   With `createAlarm: false` it creates no alarm and reading `alarm` throws. `alarm` is
   still typed `Alarm`.
