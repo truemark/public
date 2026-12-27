@@ -123,3 +123,9 @@ test('SpaEdge can disassociate its edge functions and keep them', () => {
     Runtime: 'nodejs24.x',
   });
 });
+
+test('SpaEdge rejects a www domain name', () => {
+  expect(() =>
+    edgeTemplate({domainNames: [{prefix: 'www', zone: 'example.com'}]}),
+  ).toThrow('Pass the name without www');
+});

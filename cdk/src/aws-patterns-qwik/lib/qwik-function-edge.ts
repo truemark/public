@@ -167,6 +167,13 @@ export class QwikFunctionEdge extends Construct {
         zone: domainName.zone,
       });
     });
+    for (const domainName of domainNames) {
+      if (domainName.toString().startsWith('www.')) {
+        throw new Error(
+          `${domainName} would redirect to a domain that is not served. Pass the name without www; the www name is added for you.`,
+        );
+      }
+    }
     this.url = `https://${domainNames[0].toString()}/`;
 
     const wwwDomainNames = props.domainNames.map((domainName) => {

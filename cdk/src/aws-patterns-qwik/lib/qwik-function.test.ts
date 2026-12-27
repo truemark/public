@@ -212,3 +212,9 @@ test('QwikFunctionEdge lets the caller add behaviors', () => {
   );
   expect(config.CacheBehaviors.at(-1).PathPattern).toBe('graph');
 });
+
+test('QwikFunctionEdge rejects a www domain name', () => {
+  expect(() =>
+    edgeTemplate({domainNames: [{prefix: 'www', zone: 'example.com'}]}),
+  ).toThrow('Pass the name without www');
+});
