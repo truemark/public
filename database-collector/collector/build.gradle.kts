@@ -45,7 +45,7 @@ dependencies {
     // Used for both MySQL and MariaDB targets.
     runtimeOnly("org.mariadb.jdbc:mariadb-java-client:3.5.11")
     runtimeOnly("com.oracle.database.jdbc:ojdbc17:23.26.4.0.0")
-    runtimeOnly("com.microsoft.sqlserver:mssql-jdbc:13.6.2.jre11")
+    runtimeOnly("com.microsoft.sqlserver:mssql-jdbc:13.6.3.jre11")
 
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
