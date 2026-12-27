@@ -20,10 +20,6 @@ const lambdaClient: LambdaClient = new LambdaClient({
 const metricConfigs = LAMBDA_CONFIGS;
 
 export async function fetchLambdaTags(functionArn: string): Promise<Tag> {
-  // Default 'rethrow' (not 'return-empty'): a transient ListTags failure must
-  // fail the SQS record for retry, not be treated as "no tags" — which would
-  // make manageServiceAlarms see autoalarm:enabled absent and delete every
-  // alarm for the function. See fetchResourceTags in service-helpers.mts.
   return fetchResourceTags('Lambda', functionArn, async () => {
     const command = new ListTagsCommand({Resource: functionArn});
     const response = await lambdaClient.send(command);
