@@ -77,6 +77,10 @@ pnpm cdk deploy \
 | `metricsNamespace` | no       | `DatabaseCollector`           | CloudWatch namespace for metrics. Empty: logs only, no metrics. |
 | `querySetParameterPath` | no  | `/database-collector/query-sets` | SSM path custom queries are read from.                   |
 
+The registrar function reserves one concurrent execution. In an account whose
+Lambda concurrency limit leaves none to reserve, the deployment fails until
+the limit is raised.
+
 The stack outputs the collector's role ARN, security group ID and query set
 parameter path. Allow the security group in each
 monitored database's security group.
@@ -243,7 +247,8 @@ The Amazon RDS certificate authorities are bundled with the collector.
 
 Oracle on RDS only accepts TLS once the `SSL` option is added to the
 instance's option group, and then on a separate port (2484 by default), so
-set `port` to that port. Without it, use `tls` = `encrypt`, which on Oracle
+set `port` to that port. For a tagged instance, set it in the secret; the
+tags cannot turn TLS off. When invoking the collector by hand without the option, use `tls` = `encrypt`, which on Oracle
 means native network encryption instead of TLS (the `NATIVE_NETWORK_ENCRYPTION`
 option, or a server that accepts it), or `off`.
 
@@ -355,8 +360,13 @@ base path is the stack output `QuerySetParameterPath`. Every parameter under
 a database's path, at any depth, runs against that database. Nothing needs
 to be tagged or deployed: a parameter is picked up within about 5 minutes of
 being created or changed, and stops running within about 5 minutes of being
-deleted. A database whose ID cannot be part of a parameter name (only
-letters, digits, `_`, `.`, `-` and `/` can) has no custom queries.
+deleted.
+
+In the path, every character of the target ID other than a letter, digit, `_`
+or `-` is written as `.` and its two-digit hex code (`/` is `.2F`, `.` is
+`.2E`). The queries of the secret `prod/orders` are therefore kept under
+`/database-collector/query-sets/prod.2Forders/`. RDS instance identifiers
+never need this.
 
 A parameter holds one query, or a YAML list of them, in the same format as
 the built-in queries in
@@ -400,7 +410,8 @@ UTC are divisible by *N*. So `1h` runs at minute 0 of every hour and `1d` at
 00:00 UTC. A run that fails or is skipped is not made up later.
 
 A database runs at most 50 parameters and 100 custom queries; the rest are
-reported as `LimitExceeded`. Use `String` or `SecureString` parameters (a
+reported as `LimitExceeded`. A query can have at most 29 dimensions and 100
+metrics, the most CloudWatch accepts. Use `String` or `SecureString` parameters (a
 `SecureString` with a customer managed KMS key also needs the key to allow
 the collector's role to decrypt). A standard parameter holds up to 4 KB, an
 advanced one 8 KB.

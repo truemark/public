@@ -145,6 +145,7 @@ describe('DatabaseCollectorStack', () => {
   test('registrar defaults IAM logins to the database user', () => {
     template.hasResourceProperties('AWS::Lambda::Function', {
       Timeout: 300,
+      ReservedConcurrentExecutions: 1,
       Environment: {
         Variables: Match.objectLike({
           TAG_PREFIX: 'database-collector:',

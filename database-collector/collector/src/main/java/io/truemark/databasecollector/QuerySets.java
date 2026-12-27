@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -15,10 +16,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Pattern;
 
 /**
- * Custom queries kept in SSM Parameter Store, under {@code <path>/<target id>/}.
+ * Custom queries kept in SSM Parameter Store, under {@code <path>/<target id>/}, with the ID
+ * escaped by {@link #pathSegment}.
  *
  * <p>Every parameter under a target's path, at any depth, is read. A parameter holds either one
  * query (a YAML mapping) or a list of them, in the same format as the built-in queries. A query is
@@ -62,9 +63,6 @@ public class QuerySets {
   /** Most queries run for one target. */
   static final int MAX_QUERIES = 100;
 
-  /** Target IDs that can be part of a parameter name; other targets have no custom queries. */
-  private static final Pattern TARGET_ID = Pattern.compile("[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*");
-
   private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
 
   private record Entry(Loaded loaded, Instant expires) {}
@@ -91,6 +89,28 @@ public class QuerySets {
     this.clock = clock;
   }
 
+  /**
+   * Turns a target ID into one segment of a parameter name: every byte other than a letter, digit,
+   * {@code _} or {@code -} becomes {@code .} and two hex digits. A secret name can contain slashes,
+   * and used as is, {@code prod} would also be given the queries of {@code prod/orders}.
+   */
+  static String pathSegment(String targetId) {
+    StringBuilder segment = new StringBuilder();
+    for (byte b : targetId.getBytes(StandardCharsets.UTF_8)) {
+      char c = (char) (b & 0xff);
+      if ((c >= 'a' && c <= 'z')
+          || (c >= 'A' && c <= 'Z')
+          || (c >= '0' && c <= '9')
+          || c == '_'
+          || c == '-') {
+        segment.append(c);
+      } else {
+        segment.append(String.format(".%02X", (int) c));
+      }
+    }
+    return segment.toString();
+  }
+
   /** No custom queries for any target. */
   public static QuerySets none(Clock clock) {
     return new QuerySets(null, Duration.ZERO, Duration.ZERO, 0, clock);
@@ -102,7 +122,7 @@ public class QuerySets {
    * @param budget how long reading them may take when they are not cached
    */
   public Loaded get(String targetId, Duration budget) {
-    if (fetcher == null || !TARGET_ID.matcher(targetId).matches()) {
+    if (fetcher == null) {
       return Loaded.EMPTY;
     }
     Instant now = clock.instant();

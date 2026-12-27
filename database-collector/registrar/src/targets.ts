@@ -63,7 +63,7 @@ function isEnabled(
   tags: Readonly<Record<string, string>>,
   config: TargetConfig,
 ): boolean {
-  return tag(tags, config, 'enabled') === 'true';
+  return tags[`${config.tagPrefix}enabled`] === 'true';
 }
 
 export function targetFromInstance(
@@ -91,7 +91,9 @@ export function targetFromInstance(
         id: instance.identifier,
         engine: instance.engine,
         host: instance.address,
-        port: instance.port,
+        // Oracle on RDS serves TLS, which the collector uses, on a port of its
+        // own that the endpoint does not show, so it has to come from the secret.
+        port: /oracle/i.test(instance.engine) ? undefined : instance.port,
         database: tag(tags, config, 'database'),
         username:
           tag(tags, config, 'username') ??

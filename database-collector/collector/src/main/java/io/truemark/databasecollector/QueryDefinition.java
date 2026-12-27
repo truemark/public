@@ -31,6 +31,11 @@ public record QueryDefinition(
     List<String> dimensions,
     List<Metric> metrics) {
 
+  // CloudWatch drops a whole log line that exceeds the embedded metric format's limits of 30
+  // dimensions, one of which is Target, and 100 metrics.
+  static final int MAX_DIMENSIONS = 29;
+  static final int MAX_METRICS = 100;
+
   private static final Pattern INTERVAL = Pattern.compile("(\\d+)\\s*([mhd]?)");
 
   /**
@@ -56,6 +61,12 @@ public record QueryDefinition(
     dimensions = dimensions == null ? List.of() : List.copyOf(dimensions);
     require(metrics != null && !metrics.isEmpty(), "Query " + name + " needs at least one metric");
     metrics = List.copyOf(metrics);
+    require(
+        dimensions.size() <= MAX_DIMENSIONS,
+        "Query " + name + " has more than " + MAX_DIMENSIONS + " dimensions");
+    require(
+        metrics.size() <= MAX_METRICS,
+        "Query " + name + " has more than " + MAX_METRICS + " metrics");
 
     Set<String> names = new HashSet<>(Emf.RESERVED_KEYS);
     for (String dimension : dimensions) {

@@ -109,17 +109,17 @@ class QuerySetsTest {
   }
 
   @Test
-  void hasNoQueriesWithoutAFetcherOrForAnIdThatCannotBeAParameterName() {
+  void hasNoQueriesWithoutAFetcher() {
     assertEquals(QuerySets.Loaded.EMPTY, QuerySets.none(clock).get("db1", BUDGET));
-    assertEquals(
-        QuerySets.Loaded.EMPTY,
-        sets(
-                (targetId, limit, budget) -> {
-                  fetches.incrementAndGet();
-                  return List.of();
-                })
-            .get("arn:aws:secretsmanager:x", BUDGET));
-    assertEquals(0, fetches.get());
+  }
+
+  @Test
+  void escapesTargetIdsIntoOnePathSegment() {
+    assertEquals("orders-db_1", QuerySets.pathSegment("orders-db_1"));
+    assertEquals("prod.2Forders", QuerySets.pathSegment("prod/orders"));
+    // The escape character is itself escaped, so no two IDs share a segment.
+    assertEquals("prod.2E2Forders", QuerySets.pathSegment("prod.2Forders"));
+    assertEquals("rds.21db.C3.A9", QuerySets.pathSegment("rds!db\u00e9"));
   }
 
   @Test

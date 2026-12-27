@@ -94,7 +94,9 @@ public class Handler implements RequestHandler<Map<String, Object>, Collector.Re
               .httpClient(UrlConnectionHttpClient.create())
               .overrideConfiguration(Handler::timeouts)
               .build();
-      fetcher = (targetId, limit, budget) -> fetchFromSsm(ssm, prefix + targetId, limit, budget);
+      fetcher =
+          (targetId, limit, budget) ->
+              fetchFromSsm(ssm, prefix + QuerySets.pathSegment(targetId), limit, budget);
     }
     querySets =
         new QuerySets(fetcher, QUERY_SET_TTL, QUERY_SET_FAILURE_TTL, MAX_QUERY_SET_TARGETS, clock);

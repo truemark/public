@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -105,5 +106,23 @@ class QueryDefinitionTest {
                 1,
                 List.of("Target"),
                 List.of(new QueryDefinition.Metric("n", "N", null))));
+  }
+
+  private static QueryDefinition sized(int dimensions, int metrics) {
+    return new QueryDefinition(
+        "q",
+        "SELECT 1",
+        1,
+        IntStream.range(0, dimensions).mapToObj(i -> "d" + i).toList(),
+        IntStream.range(0, metrics)
+            .mapToObj(i -> new QueryDefinition.Metric("m" + i, "M" + i, null))
+            .toList());
+  }
+
+  @Test
+  void rejectsMoreThanTheEmbeddedMetricFormatAllows() {
+    assertEquals(29, sized(29, 100).dimensions().size());
+    assertThrows(IllegalArgumentException.class, () -> sized(30, 1));
+    assertThrows(IllegalArgumentException.class, () -> sized(1, 101));
   }
 }

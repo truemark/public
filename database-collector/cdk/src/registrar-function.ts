@@ -29,6 +29,9 @@ export class RegistrarFunction extends ExtendedNodejsFunction {
       memorySize: 512,
       // A reconcile makes several API calls per tagged database.
       timeout: Duration.minutes(5),
+      // One at a time: a reconcile acts on tags it read earlier, and could
+      // otherwise delete a schedule that a tag event has just restored.
+      reservedConcurrentExecutions: 1,
       environment: props.environment,
     });
   }

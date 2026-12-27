@@ -80,9 +80,25 @@ describe('targetFromInstance', () => {
     expect(resolution).toMatchObject({target: {input: {username: 'monitor'}}});
   });
 
+  test('leaves the port of an Oracle instance to the secret', () => {
+    const resolution = targetFromInstance(
+      instance({
+        engine: 'oracle-ee',
+        port: 1521,
+        tags: {
+          'database-collector:enabled': 'true',
+          'database-collector:secret': 'orders-monitoring',
+        },
+      }),
+      config,
+    );
+    expect(resolution).toMatchObject({target: {input: {port: undefined}}});
+  });
+
   test.each([
     ['missing', {}],
     ['not exactly true', {'database-collector:enabled': 'True'}],
+    ['padded', {'database-collector:enabled': ' true '}],
     ['under another prefix', {'other:enabled': 'true'}],
   ])('skips an instance whose enabled tag is %s', (_, tags) => {
     expect(targetFromInstance(instance({tags}), config)).toEqual({
