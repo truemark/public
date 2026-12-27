@@ -2,12 +2,13 @@
 # Images come from the Amazon ECR public mirror because Docker Hub rate-limits anonymous pulls.
 name: database-collector-local
 
+# Ports are published on 127.0.0.1 only, because the passwords below are public.
 services:
   postgres:
     image: public.ecr.aws/docker/library/postgres:17-alpine
     environment:
       POSTGRES_PASSWORD: admin-local
-    ports: ["15432:5432"]
+    ports: ["127.0.0.1:15432:5432"]
     volumes: ["./init/postgres.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
     healthcheck:
       # Over TCP, so it only passes once the real server (not the init one) is up.
@@ -19,7 +20,7 @@ services:
     image: public.ecr.aws/docker/library/mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: admin-local
-    ports: ["13306:3306"]
+    ports: ["127.0.0.1:13306:3306"]
     volumes: ["./init/mysql.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-padmin-local"]
@@ -30,7 +31,7 @@ services:
     image: public.ecr.aws/docker/library/mariadb:11.4
     environment:
       MARIADB_ROOT_PASSWORD: admin-local
-    ports: ["13307:3306"]
+    ports: ["127.0.0.1:13307:3306"]
     volumes: ["./init/mysql.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
@@ -42,7 +43,7 @@ services:
     image: gvenzl/oracle-free:23-slim-faststart
     environment:
       ORACLE_PASSWORD: admin-local
-    ports: ["11521:1521"]
+    ports: ["127.0.0.1:11521:1521"]
     # Run once, as SYS, when the database is first created.
     volumes: ["./init/oracle.sql:/container-entrypoint-initdb.d/init.sql:ro"]
     healthcheck:
@@ -58,7 +59,7 @@ services:
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: Admin-local-1
-    ports: ["11433:1433"]
+    ports: ["127.0.0.1:11433:1433"]
     volumes: ["./init/sqlserver.sql:/init.sql:ro"]
     # The image has no init directory, so the script is run once the server answers. It is written
     # to be safe to run on every start.
@@ -84,9 +85,18 @@ services:
     image: public.ecr.aws/docker/library/eclipse-temurin:25-jre
     command: ["java", "-cp", "/app:/app/lib/*", "io.truemark.databasecollector.LocalRunner", "/config/targets.yaml"]
     environment:
-      # Reaches the databases through the ports published above, like the host does.
-      DB_HOST: host.docker.internal
-    extra_hosts: ["host.docker.internal:host-gateway"]
+      # The published ports only accept connections from the host itself, so the collector uses
+      # the service names and the servers' own ports.
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MARIADB_HOST: mariadb
+      MARIADB_PORT: 3306
+      ORACLE_HOST: oracle
+      ORACLE_PORT: 1521
+      SQLSERVER_HOST: sqlserver
+      SQLSERVER_PORT: 1433
     volumes:
       - ../build/local:/app:ro
       - ./targets.yaml:/config/targets.yaml:ro
