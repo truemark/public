@@ -43,7 +43,7 @@ catalog:
   "@aws-sdk/util-arn-parser": "3.893.0"
   "@aws-sdk/util-dynamodb": "^3.996.2"
   "@biomejs/biome": "2.4.5"
-  "@changesets/cli": "^2.31.0"
+  "@changesets/cli": "^3.2.0"
   "@nr1e/logging": "1.4.1"
   "@opensearch-project/opensearch": "^2.13.0"
   "@types/aws-lambda": "^8.10.149"
