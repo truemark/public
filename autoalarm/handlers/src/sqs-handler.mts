@@ -1,10 +1,10 @@
 import {
-  SQSClient,
   SendMessageCommand,
-  SendMessageCommandInput,
+  type SendMessageCommandInput,
+  SQSClient,
 } from '@aws-sdk/client-sqs';
-import {SQSEvent, SQSRecord, Handler, SQSBatchResponse} from 'aws-lambda';
 import * as logging from '@nr1e/logging';
+import type {Handler, SQSBatchResponse, SQSEvent, SQSRecord} from 'aws-lambda';
 import * as crypto from 'crypto';
 
 // Initialize logging

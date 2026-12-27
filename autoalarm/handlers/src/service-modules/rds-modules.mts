@@ -1,14 +1,14 @@
-import {RDSClient, DescribeDBInstancesCommand} from '@aws-sdk/client-rds';
+import {DescribeDBInstancesCommand, RDSClient} from '@aws-sdk/client-rds';
 import * as logging from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
-import {Tag} from '../types/index.mjs';
+import {RDS_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   findArnInEvent,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {RDS_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('rds-modules');
 const region = process.env.AWS_REGION;
@@ -163,13 +163,11 @@ function extractRDSInstanceIdFromArn(arn: string | null | undefined): string {
  * Searches the provided object for the first occurrence of an RDS ARN.
  * Logs an error and returns an empty string if no valid RDS ARN can be found.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function findRDSArn(eventObj: Record<string, any>): string {
   return findArnInEvent(eventObj, 'arn:aws:rds');
 }
 
 export async function parseRDSEventAndCreateAlarms(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   event: Record<string, any>,
 ): Promise<{
   dbInstanceId: string;

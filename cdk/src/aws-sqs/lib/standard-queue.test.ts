@@ -3,7 +3,7 @@ import {Template} from 'aws-cdk-lib/assertions';
 import {QueueEncryption} from 'aws-cdk-lib/aws-sqs';
 import {expect, test} from 'vitest';
 import {HelperTest} from '../../helper.test';
-import {StandardQueue} from '../index';
+import {StandardDeadLetterQueue, StandardQueue} from '../index';
 
 test('Standard Queue Test', () => {
   const stack = HelperTest.stack();
@@ -61,4 +61,13 @@ test('StandardQueue enforceSSL applies to the queue and its dead letter queue', 
   const relaxed = HelperTest.stack();
   new StandardQueue(relaxed, 'Relaxed', {enforceSSL: false});
   expect(secureTransportDenies(relaxed)).toEqual(0);
+});
+
+test('StandardDeadLetterQueue alarm treats missing data as not breaching', () => {
+  const stack = HelperTest.stack();
+  new StandardDeadLetterQueue(stack, 'Dlq');
+  Template.fromStack(stack).hasResourceProperties('AWS::CloudWatch::Alarm', {
+    MetricName: 'ApproximateNumberOfMessagesVisible',
+    TreatMissingData: 'notBreaching',
+  });
 });

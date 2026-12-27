@@ -1,17 +1,17 @@
-import {
-  MissingDataTreatment,
+import {ComparisonOperator} from '@aws-sdk/client-cloudwatch';
+import * as logging from '@nr1e/logging';
+import {TreatMissingData} from 'aws-cdk-lib/aws-cloudwatch';
+import {safeParse} from 'valibot';
+import type {
   MetricAlarmOptions,
+  MissingDataTreatment,
   ValidStatistic,
 } from '../../types/index.mjs';
-import {safeParse} from 'valibot';
-import {TreatMissingData} from 'aws-cdk-lib/aws-cloudwatch';
-import {ComparisonOperator} from '@aws-sdk/client-cloudwatch';
 import {
   rangePatternSchema,
   singleValSchema,
   standardStatSchema,
 } from './valibot-schemas.mjs';
-import * as logging from '@nr1e/logging';
 
 // Initialize logging
 const level = process.env.LOG_LEVEL || 'info';

@@ -1,7 +1,7 @@
-import {Construct} from 'constructs';
-import {AutoState} from './autostate-construct';
+import type {Construct} from 'constructs';
+import {ExtendedStack, type ExtendedStackProps} from 'truemark-cdk-lib/aws-cdk';
 import * as p from '../package.json';
-import {ExtendedStack, ExtendedStackProps} from 'truemark-cdk-lib/aws-cdk';
+import {AutoState} from './autostate-construct';
 
 export class AutoStateStack extends ExtendedStack {
   constructor(scope: Construct, id: string, props: ExtendedStackProps) {

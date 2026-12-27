@@ -1,12 +1,12 @@
-import {test, expect, describe} from 'vitest';
+import {Statistic} from '@aws-sdk/client-cloudwatch';
+import {TreatMissingData} from 'aws-cdk-lib/aws-cloudwatch';
+import {describe, expect, test} from 'vitest';
+import type {MetricAlarmOptions} from '../../types/index.mjs';
 import {
   metricAlarmOptionsToString,
   parseMetricAlarmOptions,
   parseStatisticOption,
 } from './alarm-config.mjs';
-import {Statistic} from '@aws-sdk/client-cloudwatch';
-import {TreatMissingData} from 'aws-cdk-lib/aws-cloudwatch';
-import {MetricAlarmOptions} from '../../types/index.mjs';
 
 // Use the following to run test individually: npx vitest run ./alarm-configs/utils/alarm-config.test.mts
 test('metricAlarmOptionsToString', () => {

@@ -148,11 +148,12 @@ export interface StandardApplicationFargateServiceProps
 
   /**
    * Additional domain names to associate with this service.
+   * A route53 record is created for each name inside domainZone. Names in other zones need their own records.
    */
   readonly domainNames?: string[];
 
   /**
-   * Set this to true to skip the creation of route53 records. By default records will be created in domainName and domainZone is provided.
+   * Set this to true to skip the creation of route53 records. By default records are created for domainName and domainNames if domainZone is provided.
    *
    * @default - false
    */
@@ -190,10 +191,18 @@ export interface StandardApplicationFargateServiceProps
   readonly targetGroupPriority?: number;
 
   /**
-   * Zone of the domain name. If set, a route53 record is created for the service.
+   * Zone of the domain name. If set, route53 records are created for domainName and domainNames.
    *
    */
   readonly domainZone?: IHostedZone;
+}
+
+/**
+ * Domain name information associated with a service.
+ */
+export interface StandardApplicationFargateServiceDomain {
+  readonly domainName: DomainName;
+  readonly route53Record: ARecord;
 }
 
 /**
@@ -204,6 +213,14 @@ export class StandardApplicationFargateService extends StandardFargateService {
   readonly listener: IApplicationListener;
   readonly domainName?: DomainName;
   readonly route53Record?: ARecord;
+
+  /**
+   * Route53 records created for domainName and domainNames, keyed by domain name.
+   */
+  readonly domainRecords: Readonly<
+    Record<string, StandardApplicationFargateServiceDomain>
+  >;
+
   readonly targetGroup: IApplicationTargetGroup;
 
   constructor(
@@ -330,21 +347,44 @@ export class StandardApplicationFargateService extends StandardFargateService {
       priority,
     });
 
-    if (
-      props.domainName !== undefined &&
-      props.domainZone !== undefined &&
-      !props.skipCreateRoute53Records
-    ) {
-      this.domainName = DomainName.fromFqdn(props.domainName, props.domainZone);
-      this.route53Record = this.domainName.createARecord(
-        this,
-        RecordTarget.fromAlias(new LoadBalancerTarget(loadBalancer)),
-      );
+    const domainRecords: Record<
+      string,
+      StandardApplicationFargateServiceDomain
+    > = {};
+
+    if (props.domainZone !== undefined && !props.skipCreateRoute53Records) {
+      const zone = props.domainZone;
+      const createRecord = (name: string) => {
+        const domainName = DomainName.fromFqdn(name, zone);
+        const route53Record = domainName.createARecord(
+          this,
+          RecordTarget.fromAlias(new LoadBalancerTarget(loadBalancer)),
+        );
+        domainRecords[name] = {domainName, route53Record};
+        return domainRecords[name];
+      };
+
+      if (props.domainName !== undefined) {
+        const primary = createRecord(props.domainName);
+        this.domainName = primary.domainName;
+        this.route53Record = primary.route53Record;
+      }
+
+      for (const name of new Set(props.domainNames)) {
+        // fromFqdn appends the zone to a name outside it, which would create a
+        // record for the wrong domain.
+        const inZone =
+          name === zone.zoneName || name.endsWith(`.${zone.zoneName}`);
+        if (inZone && name !== props.domainName) {
+          createRecord(name);
+        }
+      }
     }
 
     this.loadBalancer = loadBalancer;
     this.listener = listener;
     this.targetGroup = targetGroup;
+    this.domainRecords = domainRecords;
 
     if (props.scaleOnTargetResponseTime) {
       // Attach scaling policy to the service

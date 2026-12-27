@@ -72,9 +72,7 @@ Get the username from `gh api user -q .login` rather than assuming it. Keep
 
 A task is not complete until the affected packages actually **build** — not just
 typecheck. Each package's `build` runs a `prebuild` that format-checks and lints
-the code before compiling: `biome check` in most packages, and
-`prettier --check . && eslint .` in the ones that have not migrated yet
-(`autoalarm/*` and `autostate/*`). CI fails on any prebuild (formatter/linter) or
+the code before compiling with `biome check`. CI fails on any prebuild (formatter/linter) or
 compile error. `tsc --noEmit` — especially with its incremental cache — can pass
 while the build fails, so it is not sufficient on its own.
 
@@ -82,10 +80,8 @@ Before reporting any code change as done:
 
 - Run the real build for what you changed, e.g. `pnpm --filter "<pkg>..." build`.
   This runs the prebuild checks too.
-- Or run the package's checker directly on the files you touched: `biome check`
-  (`biome check --write` to auto-fix), or `prettier --check` and `eslint`
-  (`prettier --write` / `eslint --fix`) in a package still on them. Do not bypass
-  these by running `tsc` alone.
+- Or run `biome check` directly on the files you touched (`biome check --write`
+  to auto-fix). Do not bypass it by running `tsc` alone.
 - Only say the work is done once the build — prebuild checks included — is green.
 
 ## Every package change needs a changeset

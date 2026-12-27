@@ -146,11 +146,15 @@ job failing while 20 and 22 pass.
 2. Build, then test — both scoped to the packages affected by the diff against the base branch,
    but with different filters. The build uses `...[origin/<base>]...`, which covers the changed
    packages, their dependents, **and** their dependencies. The test filter drops the trailing
-   `...`, so it runs the changed packages and their dependents only.
+   `...`, so it runs the changed packages and their dependents only. A PR that changes
+   `pnpm-lock.yaml`, `pnpm-workspace.yaml`, or the root `package.json` builds and tests every
+   package, because those files belong to no package and the filters would match nothing.
 3. `changesets publish --tag snapshot --no-git-tag` — publishes a throwaway prerelease under the
-   `snapshot` dist-tag so the PR's build can be installed and tried out.
+   `snapshot` dist-tag so the PR's build can be installed and tried out. Packages the changesets do
+   not name keep their release version and are skipped.
 
-Snapshot publishing is skipped for Dependabot PRs.
+Snapshot publishing is skipped for Dependabot PRs and for PRs from forks, which GitHub gives no
+secrets. Fork PRs still build and test.
 
 ### On merge to `main`
 

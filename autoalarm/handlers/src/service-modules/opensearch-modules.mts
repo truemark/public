@@ -1,13 +1,13 @@
-import {OpenSearchClient, ListTagsCommand} from '@aws-sdk/client-opensearch';
+import {ListTagsCommand, OpenSearchClient} from '@aws-sdk/client-opensearch';
 import * as logging from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
-import {Tag} from '../types/index.mjs';
+import {OPENSEARCH_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {OPENSEARCH_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('opensearch-modules');
 const region = process.env.AWS_REGION;
@@ -80,7 +80,6 @@ function extractAccountIdFromArn(arn: string): string {
 }
 
 // TODO Fix the use of any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function parseOSEventAndCreateAlarms(event: any): Promise<{
   domainArn: string;
   accountID: string;
@@ -109,7 +108,22 @@ export async function parseOSEventAndCreateAlarms(event: any): Promise<{
     case 'AWS API Call via CloudTrail':
       switch (event.detail.eventName) {
         case 'CreateDomain':
-          domainArn = event.detail.responseElements?.domain?.arn; //deprecated domain convention still in use in event. Safe to ignore.
+          // A failed call (AccessDenied, etc.) created nothing and carries no
+          // ARN. Skip it so the record is not retried into the failed queue.
+          if (event.detail.errorCode) {
+            log
+              .info()
+              .str('function', 'parseOSEventAndCreateAlarms')
+              .str('errorCode', event.detail.errorCode)
+              .msg('Skipping failed CreateDomain event');
+            return {domainArn, accountID: '', eventType, tags};
+          }
+          // CloudTrail records the response's DomainStatus.ARN as
+          // domainStatus.aRN. domain.arn is the path this code read before; no
+          // observed event uses it, and it is kept only as a fallback.
+          domainArn =
+            event.detail.responseElements?.domainStatus?.aRN ??
+            event.detail.responseElements?.domain?.arn;
           eventType = 'Create';
           log
             .info()

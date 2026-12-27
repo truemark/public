@@ -3,14 +3,14 @@ import {
   ListTagsForResourceCommand,
 } from '@aws-sdk/client-cloudfront';
 import * as logging from '@nr1e/logging';
-import {Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {CLOUDFRONT_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {CLOUDFRONT_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('cloudfront-modules');
 const region = process.env.AWS_REGION;
@@ -84,10 +84,7 @@ function extractDistributionIdFromArn(arn: string): string {
   return match ? match[1] : '';
 }
 
-export async function parseCloudFrontEventAndCreateAlarms(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  event: any,
-): Promise<{
+export async function parseCloudFrontEventAndCreateAlarms(event: any): Promise<{
   distributionArn: string;
   eventType: string;
   tags: Record<string, string>;

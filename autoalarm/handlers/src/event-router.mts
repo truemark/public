@@ -1,4 +1,4 @@
-import {SQSRecord} from 'aws-lambda';
+import type {SQSRecord} from 'aws-lambda';
 import * as ServiceModules from './service-modules/_index.mjs';
 
 /**
@@ -7,13 +7,13 @@ import * as ServiceModules from './service-modules/_index.mjs';
  * carried through untouched.
  */
 export interface ParsedEventBody {
-  'source'?: string;
+  source?: string;
   'detail-type'?: string;
-  'detail'?: {
-    'eventSource'?: string;
-    'eventName'?: string;
-    'resourceType'?: string;
-    'service'?: string;
+  detail?: {
+    eventSource?: string;
+    eventName?: string;
+    resourceType?: string;
+    service?: string;
     'resource-type'?: string;
     [key: string]: unknown;
   };

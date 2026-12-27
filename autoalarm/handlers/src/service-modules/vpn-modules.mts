@@ -1,13 +1,13 @@
-import {EC2Client, DescribeTagsCommand} from '@aws-sdk/client-ec2';
+import {DescribeTagsCommand, EC2Client} from '@aws-sdk/client-ec2';
 import * as logging from '@nr1e/logging';
-import {Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
+import {VPN_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {VPN_CONFIGS} from '../alarm-configs/_index.mjs';
+import type {Tag} from '../types/index.mjs';
 
 const log: logging.Logger = logging.getLogger('vpn-modules');
 const region = process.env.AWS_REGION;
@@ -67,10 +67,7 @@ export async function manageInactiveVpnAlarms(vpnId: string): Promise<void> {
   }
 }
 
-export async function parseVpnEventAndCreateAlarms(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  event: any,
-): Promise<{
+export async function parseVpnEventAndCreateAlarms(event: any): Promise<{
   vpnId: string;
   eventType: string;
   tags: Record<string, string>;

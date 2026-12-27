@@ -1,16 +1,16 @@
 import {ECSClient, ListTagsForResourceCommand} from '@aws-sdk/client-ecs';
 import * as logging from '@nr1e/logging';
-import {Tag} from '../types/index.mjs';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
-import {SQSRecord} from 'aws-lambda';
+import type {SQSRecord} from 'aws-lambda';
+import {ECS_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
   deleteExistingAlarms,
   fetchResourceTags,
   findArnInEvent,
   manageServiceAlarms,
 } from '../alarm-configs/utils/index.mjs';
-import {ECS_CONFIGS} from '../alarm-configs/_index.mjs';
-import {Dimension} from '../types/module-types.mjs';
+import type {Tag} from '../types/index.mjs';
+import type {Dimension} from '../types/module-types.mjs';
 
 const log: logging.Logger = logging.getLogger('ecs-modules');
 const region = process.env.AWS_REGION;
