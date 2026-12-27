@@ -3,15 +3,15 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: daily
+      interval: monthly
   - package-ecosystem: gradle
     directory: /database-collector/collector
     schedule:
-      interval: daily
+      interval: monthly
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: daily
+      interval: monthly
     ignore:
       # These have large downstream ramifications. So, we pin these packages and are strategic about when we upgrade.
       - dependency-name: "@aws-sdk/*"
