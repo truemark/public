@@ -54,6 +54,7 @@ export class AlarmFacade {
           actionOverride: new StandardAlarmActionsStrategy({
             actions: this.actions,
           }),
+          treatMissingDataOverride: this.props.treatMissingDataOverride,
         };
       }
     }

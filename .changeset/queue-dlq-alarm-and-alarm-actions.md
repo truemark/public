@@ -21,13 +21,20 @@
   period, unnamed, no actions) and the `QueueAlarms` critical alarm
   (`<prefix>-DLQ-Queue-Message-Count-Max-Critical`, set by
   `criticalAlarmOptions.deadLetterQueueMaxSize`, sent to the `criticalAlarmOptions` topics
-  and actions). The new `createDeadLetterQueueAlarm: false`
-  keeps only the `QueueAlarms` one. The default is unchanged (both alarms), so upgrading
-  changes no template; opting in deletes the dead letter queue's own alarm (logical ID
-  `<id>DlqAlarm…`) and nothing else. The remaining alarm goes to ALARM after 15 minutes by
-  default rather than 5. If you also set `createAlarms: false`, nothing alarms on the dead
-  letter queue; `criticalAlarmOptions.deadLetterQueueMaxSize: -1` removes only the critical
-  depth alarm and leaves any other dead letter queue alarms you configured.
+  and actions). The new `createDeadLetterQueueAlarm: false` keeps only the `QueueAlarms`
+  one. The default is unchanged (both alarms); opting in deletes the dead letter queue's own
+  alarm (logical ID `<id>DlqAlarm…`) and nothing else. The remaining alarm goes to ALARM
+  after 15 minutes by default rather than 5. If you also set `createAlarms: false`, nothing
+  alarms on the dead letter queue; `criticalAlarmOptions.deadLetterQueueMaxSize: -1` removes
+  only the critical depth alarm and leaves any other dead letter queue alarms you configured.
+- aws-sqs: the `QueueAlarms` alarms on a dead letter queue (`deadLetterQueueMaxSize`,
+  `deadLetterQueueMaxAgeInSeconds` and `deadLetterQueueMaxIncoming`) now treat missing data
+  as not breaching. SQS stops publishing metrics for idle queues, so these alarms could go
+  to INSUFFICIENT_DATA instead of OK. Behaviour change on deploy for every `StandardQueue`
+  and `ExtendedQueue` with a dead letter queue and alarms enabled: `TreatMissingData`
+  changes from `missing` to `notBreaching` in place (no replacement).
+- aws-monitoring: `treatMissingDataOverride` on `AlarmFacade`, `AlarmFacadeSet` and
+  `AlarmHelper.toRecord` is now applied. It was accepted but ignored.
 - aws-sqs: `StandardDeadLetterQueue` takes an optional `createAlarm` (default `true`).
   With `createAlarm: false` it creates no alarm and reading `alarm` throws. `alarm` is
   still typed `Alarm`.

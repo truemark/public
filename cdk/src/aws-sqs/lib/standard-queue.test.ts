@@ -137,3 +137,24 @@ test('StandardDeadLetterQueue alarm treats missing data as not breaching', () =>
     TreatMissingData: 'notBreaching',
   });
 });
+
+test('StandardQueue dead letter queue alarms treat missing data as not breaching', () => {
+  const stack = HelperTest.stack();
+  const options = {
+    deadLetterQueueMaxSize: 5,
+    deadLetterQueueMaxAgeInSeconds: 60,
+    deadLetterQueueMaxIncoming: 10,
+  };
+  new StandardQueue(stack, 'Orders', {
+    createDeadLetterQueueAlarm: false,
+    criticalAlarmOptions: options,
+    warningAlarmOptions: options,
+  });
+  const alarms = Object.values(
+    Template.fromStack(stack).findResources('AWS::CloudWatch::Alarm'),
+  ).filter((alarm) => alarm.Properties.AlarmName.includes('-DLQ-'));
+  expect(alarms).toHaveLength(6);
+  for (const alarm of alarms) {
+    expect(alarm.Properties.TreatMissingData).toEqual('notBreaching');
+  }
+});
