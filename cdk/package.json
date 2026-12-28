@@ -116,8 +116,16 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/truemark/public.git"
+    "url": "https://github.com/truemark/public.git",
+    "directory": "cdk"
   },
+  "keywords": [
+    "aws-cdk",
+    "awscdk",
+    "cdk",
+    "constructs",
+    "truemark"
+  ],
   "files": [
     "dist",
     ".jsii",
