@@ -10,9 +10,9 @@
  * @Owners DB WARDEN
  */
 
-import {MetricAlarmConfig} from '../types/index.mjs';
 import {ComparisonOperator} from '@aws-sdk/client-cloudwatch';
 import {TreatMissingData} from 'aws-cdk-lib/aws-cloudwatch';
+import type {MetricAlarmConfig} from '../types/index.mjs';
 
 /**
  * _RDS_CLUSTER alarm configuration definitions.

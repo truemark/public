@@ -24,11 +24,14 @@ This is a pnpm workspace. The packages are declared in `pnpm-workspace.yaml`:
 | Package | Directory | Published to npm? |
 |---|---|---|
 | `truemark-cdk-lib` | `cdk/` | **Yes** — public |
+| `truemark-cdk-lib-extra` | `cdk-extra/` | **Yes** — public |
 | `autobackup` | `autobackup/` | No — `"private": true` |
 | `autosoc` | `autosoc/` | No — `"private": true` |
 | `aws-workspaces` | `blueprints/aws-workspaces/` | No — `"private": true` |
 
-Only `truemark-cdk-lib` reaches the registry. With Changesets 3 (currently resolved by CI's
+Only `truemark-cdk-lib` and `truemark-cdk-lib-extra` reach the registry, and only as npm packages.
+`truemark-cdk-lib` is compiled with jsii, but the Python, Java and .NET packages that
+`pnpm run package` builds are not published by CI. With Changesets 3 (currently resolved by CI's
 unpinned command), private packages are excluded from versioning and changelog generation by
 default. Set `"privatePackages": {"version": true}` in `.changeset/config.json` to opt in.
 
@@ -146,11 +149,15 @@ job failing while 20 and 22 pass.
 2. Build, then test — both scoped to the packages affected by the diff against the base branch,
    but with different filters. The build uses `...[origin/<base>]...`, which covers the changed
    packages, their dependents, **and** their dependencies. The test filter drops the trailing
-   `...`, so it runs the changed packages and their dependents only.
+   `...`, so it runs the changed packages and their dependents only. A PR that changes
+   `pnpm-lock.yaml`, `pnpm-workspace.yaml`, or the root `package.json` builds and tests every
+   package, because those files belong to no package and the filters would match nothing.
 3. `changesets publish --tag snapshot --no-git-tag` — publishes a throwaway prerelease under the
-   `snapshot` dist-tag so the PR's build can be installed and tried out.
+   `snapshot` dist-tag so the PR's build can be installed and tried out. Packages the changesets do
+   not name keep their release version and are skipped.
 
-Snapshot publishing is skipped for Dependabot PRs.
+Snapshot publishing is skipped for Dependabot PRs and for PRs from forks, which GitHub gives no
+secrets. Fork PRs still build and test.
 
 ### On merge to `main`
 

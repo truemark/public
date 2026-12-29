@@ -1,5 +1,173 @@
 # TrueMark CDK Library Changelog
 
+## 3.1.1
+
+### Patch Changes
+
+- b3a4492: Add npm `keywords` so [Construct Hub](https://constructs.dev) lists the package, and point
+  `repository.directory` at `cdk/` so its source link lands on the package instead of the repository root.
+
+## 3.1.0
+
+### Minor Changes
+
+- 5955a50: Require `cdk-monitoring-constructs` 11.0.0.
+  
+  The `cdk-monitoring-constructs` peer dependency moves from `10.3.1` to `11.0.0`. It is pinned to an exact version, so update `cdk-monitoring-constructs` to `11.0.0` in your project when you upgrade. Version 11 needs `aws-cdk-lib` 2.260.0 or later, which this library already requires.
+
+## 3.0.0
+
+### Major Changes
+
+- 5c457cd: Build `truemark-cdk-lib` with jsii so its constructs can be used from Python, Java and .NET, and add `truemark-cdk-lib-extra` for the TypeScript and JavaScript only pieces.
+  
+  The npm package now ships a `.jsii` assembly. `pnpm run package` builds the Python, Java and .NET packages with jsii-pacmak; they are not published yet. Go is not offered because `cdk-monitoring-constructs` has no Go module.
+  
+  jsii restricts what a public API may look like, so this release has breaking changes for TypeScript users.
+  
+  **Moved to `truemark-cdk-lib-extra`**
+  
+  - `SingleStackStage` and `WrapperStageProps`: import from `truemark-cdk-lib-extra/aws-cdk`.
+  - `StandardTable`, `StandardTableProps`, `StandardTableV2`, `StandardTablePropsV2` and `getGlobalIndexes`: import from `truemark-cdk-lib-extra/aws-dynamodb`.
+  
+  **Renamed**
+  
+  - Enum members are now upper case. Their values are unchanged: `AlarmCategory.CRITICAL` / `WARNING`, `DataClassification.EXPORT_RESTRICTED` / `RESTRICTED` / `CONTROLLED` / `PUBLIC`, `RedirectType.PERMANENT` / `TEMPORARY`, `SourceType.CUSTOM` / `HUGO` / `NPM_DIST` / `STATIC`.
+  - `getXxx()` methods without arguments became properties:
+    - `AlarmsBase.getCriticalAlarms()` / `getWarningAlarms()` → `criticalAlarms` / `warningAlarms` (this applies to `FunctionAlarms`, `TableAlarms` and `QueueAlarms`).
+    - `DomainName.getPrefix()` / `getZone()` / `getVpcId()` → `prefix` / `zone` / `vpcId`.
+    - `SingleEnvApp.getEnvironmentName()` → `environmentName`, `getEnvironmentNameTitleCase()` → `environmentNameTitleCase`.
+    - `ParameterReader.getStringValue()` → `stringValue`.
+    - `WebAclBuilder.getRuleGroupsMode()` → `ruleGroupsMode`, `WebAclRuleBuilder.getPriority()` → `rulePriority`.
+    - `DistributionBuilder.getOrigins()` / `getBehaviorPaths()` → `origins` / `behaviorPaths`, `BehaviorBuilder.getOrigin()` → `origin`.
+  - `DistributionBuilder.build()` and `BehaviorBuilder.build()` → `buildDistributionProps()`, and `WebAclBuilder.build()` → `buildWebAclProps()`.
+  - Static `DomainName.createCertificate(scope, id, domainNames)` → `DomainName.createCertificateForDomains(...)`. The instance method `createCertificate(scope, opts)` is unchanged.
+  - `ExtendedRecordTarget.fromAlias(target, evaluateTargetHealth)` → `ExtendedRecordTarget.fromAliasTarget(...)`.
+  - `Collection.registerIndex()` → `_registerIndex()`. It is internal.
+  
+  **Changed signatures and types**
+  
+  - `ExtendedStack.exportAndOutputParameter()` returns `{parameter, output}` (`ExportedParameter`) instead of a `[StringParameter, CfnOutput]` tuple.
+  - `ShellHelper` version methods return `undefined` instead of `null` when the command is not found.
+  - `ExtendedApp.account` and `ExtendedApp.region` are typed `string | undefined` to match `Stage`. They are still always set.
+  - `CollectionGroup.generation` and `standbyReplicas` are typed as optional to match `ICollectionGroup`. They are still always set.
+  - `BundledFunctionProps.isLocalBundlingSupported: () => boolean` is replaced by `localBundlingSupport: ILocalBundlingSupport`, an object with an `isLocalBundlingSupported()` method.
+  - `QwikFunctionEdgeProps.configureBehaviors: (context) => void` is replaced by `additionalBehaviors: IQwikFunctionEdgeBehaviors`, an object with a `configureBehaviors(context)` method.
+  - `StandardFargateCluster.resolveExecuteCommandConfiguration(scope, props, logGroup?)`: `logGroup` moved to the end.
+  - `MetricAlarmBase`, `AlarmsBase` and `AlarmsOptions` are no longer generic. Subclasses of `MetricAlarmBase` receive `MetricAlarmBaseProps` in `createMetric` and `createAlarm`. `criticalAlarmOptions` and `warningAlarmOptions` are declared on `FunctionAlarmsOptions`, `TableAlarmsOptions` and `QueueAlarmsOptions`. The protected `AlarmsBase.props` and `AlarmsBase.toRecord()` are gone.
+  - `AlarmHelper.toRecord()` is replaced by the `toAlarmRecord()` function. It and `AlarmFacadeSet` are TypeScript only.
+  - `aws-patterns-workspaces` no longer re-exports `aws-workspaces`. Import `AwsWorkspaces` and related types from `truemark-cdk-lib/aws-workspaces`.
+  - `BatchWriteItemProps.items` is typed `Record<string, any>`. The `BatchWriteItemRequestItems` type is still exported and still assignable to it.
+  - `Collection.addIndex()` takes the new `CollectionIndexOptions`, and `CollectionIndexProps.indexSchema` objects are typed `Record<string, any>`.
+  - `BucketDeploymentConfig.source` is typed `string | ISource | (string | ISource)[]`.
+  - `StandardApplicationFargateServiceProps.scaleOnTargetResponseTime` uses the new `ScaleOnTargetResponseTimeOptions`.
+  - `AlarmFacadeProps`, `FunctionLogOptions` and `AutoBackupProps` properties are now `readonly`.
+  
+  **Added**
+  
+  - `FunctionLogOptions`, `FunctionLogConfig`, `CustomResourceLogOptions` and the OpenTelemetry types are exported from `aws-lambda`.
+  - `aws_patterns_autobackup` is exported from the package root.
+
+## 2.7.0
+### Minor Changes
+
+- 6abce66: - aws-cloudwatch: `ExtendedAlarm` now sends `okActions` to the alarm's OK actions and
+    `insufficientDataActions` to its insufficient-data actions. Both were added to the alarm
+    actions, so they fired when the alarm went into ALARM and never on OK or INSUFFICIENT_DATA.
+    This also applies to `EstimatedChargesAlarm`, which passes its props to `ExtendedAlarm`.
+    Behaviour change on deploy for any alarm built with `okActions` or
+    `insufficientDataActions`: CloudFormation moves those ARNs from `AlarmActions` to
+    `OKActions` / `InsufficientDataActions` in place (no replacement), so those targets stop
+    receiving ALARM notifications and start receiving the ones they were meant for. Alarms
+    built only with `alarmActions` or the `*Topics` props are unchanged.
+  - aws-sqs: `StandardQueue` takes an optional `contentBasedDeduplication`, for FIFO queues
+    whose producers do not send a deduplication ID. It is applied to the queue, not its dead
+    letter queue, and the constructor throws unless `fifo: true` is also set. Consumers
+    setting it through a `CfnQueue` escape hatch can drop the escape hatch; the template is
+    the same.
+  - aws-sqs: a `StandardQueue` with a dead letter queue carries two alarms on the dead letter
+    queue's visible messages: the `StandardDeadLetterQueue` alarm (>= 1 over one 5-minute
+    period, unnamed, no actions) and the `QueueAlarms` critical alarm
+    (`<prefix>-DLQ-Queue-Message-Count-Max-Critical`, set by
+    `criticalAlarmOptions.deadLetterQueueMaxSize`, sent to the `criticalAlarmOptions` topics
+    and actions). The new `createDeadLetterQueueAlarm: false` keeps only the `QueueAlarms`
+    one. The default is unchanged (both alarms); opting in deletes the dead letter queue's own
+    alarm (logical ID `<id>DlqAlarm…`) and nothing else. The remaining alarm goes to ALARM
+    after 15 minutes by default rather than 5. If you also set `createAlarms: false`, nothing
+    alarms on the dead letter queue; `criticalAlarmOptions.deadLetterQueueMaxSize: -1` removes
+    only the critical depth alarm and leaves any other dead letter queue alarms you configured.
+  - aws-sqs: the `QueueAlarms` alarms on a dead letter queue (`deadLetterQueueMaxSize`,
+    `deadLetterQueueMaxAgeInSeconds` and `deadLetterQueueMaxIncoming`) now treat missing data
+    as not breaching. SQS stops publishing metrics for idle queues, so these alarms could go
+    to INSUFFICIENT_DATA instead of OK. Behaviour change on deploy for every `StandardQueue`
+    and `ExtendedQueue` with a dead letter queue and alarms enabled: `TreatMissingData`
+    changes from `missing` to `notBreaching` in place (no replacement).
+  - aws-monitoring: `treatMissingDataOverride` on `AlarmFacade`, `AlarmFacadeSet` and
+    `AlarmHelper.toRecord` is now applied. It was accepted but ignored.
+  - aws-sqs: `StandardDeadLetterQueue` takes an optional `createAlarm` (default `true`).
+    With `createAlarm: false` it creates no alarm and reading `alarm` throws. `alarm` is
+    still typed `Alarm`.
+
+## 2.6.0
+### Minor Changes
+
+- d8f1392: Add AWS Config constructs in `truemark-cdk-lib/aws-config` (#466).
+  
+  - **`ConformancePack` and `OrganizationConformancePack`** deploy a conformance pack to one account
+    or across an AWS Organization. Set `packName` to one of 15 bundled AWS Labs templates, including
+    HIPAA, PCI DSS 4.0, NIST, CIS, CMMC 2.0 and FedRAMP, or provide your own with `templateBody` or
+    `templateS3Uri`. Bundled templates are pinned, so their rules change only when you upgrade the
+    library. FedRAMP High is two packs, `fedramp-high-part1` and `fedramp-high-part2`; deploy both.
+  - **`ConfigRecorder` and `DeliveryChannel`** turn on AWS Config recording in an account and region.
+    The recorder creates its IAM role unless you pass one. Pass `recorder.role` to the channel to grant
+    it access to the delivery bucket.
+
+## 2.5.0
+### Minor Changes
+
+- c317cb3: Add patterns for Qwik applications, single page applications, GraphQL APIs and browser uploads (#416).
+  
+  - **New `aws-patterns-qwik`**: `QwikFunction` runs a Qwik application on Lambda with a bucket for its static content, and `QwikFunctionEdge` puts CloudFront in front of it. Deploy the function to several regions and each request goes to the nearest one.
+  - **New `aws-patterns-spa`**: `SpaBucket` uploads a built single page application and `SpaEdge` serves it, with an optional second region to fall back to and an optional `/auth/*` origin.
+  - **New `aws-patterns-graph`**: `GraphEdge` puts CloudFront in front of a GraphQL API deployed to one or more regions.
+  - **New `aws-patterns-upload`**: `UploadBucket` takes presigned POST uploads from a browser and `UploadEdge` serves the files.
+  - **`aws-cloudfront`** gains `BestOriginFunction`, a Lambda@Edge function that picks the nearest origin from latency CNAMEs, `ForwardedHostFunction` and `StandardSecurityHeadersPolicy`.
+  - **`aws-dynamodb`** gains `LocalStreamArn`, which looks up the stream ARN of a global table's replica in the stack's own region.
+  - **`BucketDeploymentConfig`** gains `contentType`, and `deploy` on `ExtendedBucket`, `CloudFrontBucketV2` and `WebsiteBucket` now returns the deployments it creates. A subclass that overrides `deploy` must return them too.
+  - **`RedirectFunction` keeps the query string** when it redirects. It used to drop it, so `www.example.com/a?b=c` went to `example.com/a`. This changes every existing distribution that uses it, including through `DomainRedirect`.
+  - The documentation for `BucketDeploymentConfig.prune` said the default is `false`. It has always been `true`, and now says so.
+
+## 2.4.0
+### Minor Changes
+
+- 0892ef0: Add `WebAclBuilder` and `WebAclRuleBuilder` to `aws-wafv2` for building WAFv2 web ACLs with a fluent API (#435).
+  
+  - **`WebAclBuilder` starts with no rules.** Add AWS managed rule groups with methods such as `addCommonRuleSet()`, and your own rules with `rule(name)`.
+  - **`withBaselineRules()`** adds four AWS managed rule groups, a per-IP rate limit and a geo match. All of them only count until you change them. A login rate limit is added only when you pass `loginRateLimit`, and it blocks by default.
+  - **`managedRuleGroupsMode('active')`** enforces every rule group in the web ACL, except rules that set their own override.
+  - **Priorities are assigned in the order rules are added**, around any you set with `priority()`. Duplicate priorities and rule names fail at synth.
+  - **Logging to CloudWatch Logs is on by default.** The log group is retained unless you set `logRemovalPolicy()`. Turn logging off with `enableLogging(false)`.
+
+## 2.3.0
+### Minor Changes
+
+- bf02e46: Create Route53 records for the additional `domainNames` of `StandardApplicationFargateService` (#3).
+  
+  - **`domainNames` now get DNS records.** When `domainZone` is set, an alias A record is created for each name inside that zone. Before this, only `domainName` got one. Names outside `domainZone` are skipped and need their own records.
+  - **Check existing services before upgrading.** If you already create records for `domainNames` yourself, the deployment fails because the records exist. Remove yours first, or set `skipCreateRoute53Records: true` and manage every record yourself, including the one for `domainName`.
+  - **New `domainRecords` property** exposes the created `DomainName` and `ARecord` objects, keyed by domain name.
+  - **`NetworkParameters.publicSubnetIds`** returns the public subnet IDs it was created with. It returned the private subnet IDs. The SSM parameters were always correct.
+
+## 2.2.2
+### Patch Changes
+
+- 72ee85d: Build with TypeScript 7.1. There is no change to the public API or type declarations.
+  
+  - The compiled JavaScript in `truemark-cdk-lib` now uses TypeScript's ES module interop helpers
+    for namespace imports, which TypeScript turns on by default.
+  - The AutoAlarm, AutoLog and AutoState CDK apps run with `tsx` instead of `ts-node`, which does
+    not support TypeScript 7. `ts-node` is no longer a dependency of any package.
+
 ## 2.2.1
 ### Patch Changes
 

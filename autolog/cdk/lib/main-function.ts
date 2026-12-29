@@ -1,11 +1,11 @@
-import {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
-import {Construct} from 'constructs';
-import * as path from 'path';
 import {Duration} from 'aws-cdk-lib';
+import {Effect, PolicyStatement, type Role} from 'aws-cdk-lib/aws-iam';
 import {Architecture} from 'aws-cdk-lib/aws-lambda';
-import {Effect, PolicyStatement, Role} from 'aws-cdk-lib/aws-iam';
+import type {Construct} from 'constructs';
+import * as path from 'path';
+import {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
+import type {LogLevel} from './globals';
 import * as globals from './globals';
-import {LogLevel} from './globals';
 
 export interface MainFunctionProps {
   readonly deliveryStreamRole: Role;

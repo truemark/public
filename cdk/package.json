@@ -1,7 +1,7 @@
 {
   "name": "truemark-cdk-lib",
   "description": "AWS CDK constructs created by TrueMark",
-  "version": "2.2.1",
+  "version": "3.1.1",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "typesVersions": {
@@ -27,6 +27,9 @@
       "aws-codepipeline": [
         "./dist/aws-codepipeline/index.d.ts"
       ],
+      "aws-config": [
+        "./dist/aws-config/index.d.ts"
+      ],
       "aws-dynamodb": [
         "./dist/aws-dynamodb/index.d.ts"
       ],
@@ -41,6 +44,18 @@
       ],
       "aws-patterns-domain-redirect": [
         "./dist/aws-patterns-domain-redirect/index.d.ts"
+      ],
+      "aws-patterns-graph": [
+        "./dist/aws-patterns-graph/index.d.ts"
+      ],
+      "aws-patterns-qwik": [
+        "./dist/aws-patterns-qwik/index.d.ts"
+      ],
+      "aws-patterns-spa": [
+        "./dist/aws-patterns-spa/index.d.ts"
+      ],
+      "aws-patterns-upload": [
+        "./dist/aws-patterns-upload/index.d.ts"
       ],
       "aws-patterns-website": [
         "./dist/aws-patterns-website/index.d.ts"
@@ -92,46 +107,66 @@
       ]
     }
   },
-  "author": "TrueMark Technologies, Inc.",
+  "author": {
+    "name": "TrueMark Technologies, Inc."
+  },
   "publishConfig": {
     "access": "public"
   },
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/truemark/public.git"
+    "url": "https://github.com/truemark/public.git",
+    "directory": "cdk"
   },
+  "keywords": [
+    "aws-cdk",
+    "awscdk",
+    "cdk",
+    "constructs",
+    "truemark"
+  ],
   "files": [
-    "dist"
+    "dist",
+    ".jsii",
+    "resources/conformance-packs"
   ],
   "scripts": {
-    "build": "tsc",
-    "clean": "rm -rf dist",
+    "build": "jsii --silence-warnings=JSII6",
+    "clean": "rm -rf dist dist-jsii .jsii",
     "fix": "biome check --write .",
     "fmt": "biome format --write .",
+    "package": "jsii-pacmak",
     "prebuild": "biome check",
     "test": "vitest run --testTimeout=30000 src/*",
-    "watch": "tsc -w"
+    "watch": "jsii -w --silence-warnings=JSII6"
   },
   "devDependencies": {
+    "@aws-cdk/aws-lambda-go-alpha": "catalog:",
+    "@aws-cdk/aws-lambda-python-alpha": "catalog:",
+    "@aws-cdk/aws-redshift-alpha": "catalog:",
     "@aws-sdk/client-dynamodb": "catalog:",
     "@aws-sdk/client-elastic-load-balancing-v2": "catalog:",
     "@aws-sdk/util-dynamodb": "catalog:",
     "@biomejs/biome": "catalog:",
     "@opensearch-project/opensearch": "catalog:",
     "@types/node": "catalog:",
+    "aws-cdk-lib": "catalog:",
+    "cdk-monitoring-constructs": "catalog:",
+    "constructs": "catalog:",
     "esbuild": "catalog:",
-    "ts-node": "catalog:",
+    "jsii": "catalog:",
+    "jsii-pacmak": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@aws-cdk/aws-lambda-go-alpha": "catalog:",
-    "@aws-cdk/aws-lambda-python-alpha": "catalog:",
-    "@aws-cdk/aws-redshift-alpha": "catalog:",
-    "aws-cdk-lib": "catalog:",
-    "cdk-monitoring-constructs": "catalog:",
-    "constructs": "catalog:"
+    "@aws-cdk/aws-lambda-go-alpha": "^2.272.0-alpha.0",
+    "@aws-cdk/aws-lambda-python-alpha": "^2.272.0-alpha.0",
+    "@aws-cdk/aws-redshift-alpha": "^2.272.0-alpha.0",
+    "aws-cdk-lib": "^2.272.0",
+    "cdk-monitoring-constructs": "11.0.0",
+    "constructs": "^10.8.1"
   },
   "exports": {
     ".": {
@@ -167,6 +202,10 @@
       "types": "./dist/aws-codepipeline/index.d.ts",
       "default": "./dist/aws-codepipeline/index.js"
     },
+    "./aws-config": {
+      "types": "./dist/aws-config/index.d.ts",
+      "default": "./dist/aws-config/index.js"
+    },
     "./aws-dynamodb": {
       "types": "./dist/aws-dynamodb/index.d.ts",
       "default": "./dist/aws-dynamodb/index.js"
@@ -194,6 +233,22 @@
     "./aws-patterns-domain-redirect": {
       "types": "./dist/aws-patterns-domain-redirect/index.d.ts",
       "default": "./dist/aws-patterns-domain-redirect/index.js"
+    },
+    "./aws-patterns-graph": {
+      "types": "./dist/aws-patterns-graph/index.d.ts",
+      "default": "./dist/aws-patterns-graph/index.js"
+    },
+    "./aws-patterns-qwik": {
+      "types": "./dist/aws-patterns-qwik/index.d.ts",
+      "default": "./dist/aws-patterns-qwik/index.js"
+    },
+    "./aws-patterns-spa": {
+      "types": "./dist/aws-patterns-spa/index.d.ts",
+      "default": "./dist/aws-patterns-spa/index.js"
+    },
+    "./aws-patterns-upload": {
+      "types": "./dist/aws-patterns-upload/index.d.ts",
+      "default": "./dist/aws-patterns-upload/index.js"
     },
     "./aws-patterns-website": {
       "types": "./dist/aws-patterns-website/index.d.ts",
@@ -258,6 +313,29 @@
     "./aws-opensearchserverless": {
       "types": "./dist/aws-opensearchserverless/index.d.ts",
       "default": "./dist/aws-opensearchserverless/index.js"
+    }
+  },
+  "jsii": {
+    "outdir": "dist-jsii",
+    "versionFormat": "full",
+    "tsconfig": "tsconfig.json",
+    "validateTsconfig": "strict",
+    "targets": {
+      "python": {
+        "distName": "truemark-cdk-lib",
+        "module": "truemark_cdk_lib"
+      },
+      "java": {
+        "package": "io.truemark.cdk",
+        "maven": {
+          "groupId": "io.truemark",
+          "artifactId": "truemark-cdk-lib"
+        }
+      },
+      "dotnet": {
+        "namespace": "TrueMark.Cdk",
+        "packageId": "TrueMark.Cdk.Lib"
+      }
     }
   }
 }

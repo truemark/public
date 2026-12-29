@@ -38,7 +38,7 @@ export interface BucketDeploymentConfig {
   /**
    * The paths or sources to deploy.
    */
-  readonly source: string | string[] | ISource | ISource[];
+  readonly source: string | ISource | (string | ISource)[];
 
   /**
    * Prefix to add to the deployment path in the bucket.
@@ -62,9 +62,19 @@ export interface BucketDeploymentConfig {
   readonly cacheControl?: CacheControl[];
 
   /**
-   * Whether to prune objects that exist in the bucket but not in the assets. Default is false.
+   * Whether to prune objects that exist in the bucket but not in the assets.
+   *
+   * @default true
    */
   readonly prune?: boolean;
+
+  /**
+   * Content-Type to set on every deployed file. Set it for files whose type S3
+   * cannot infer from an extension, such as apple-app-site-association.
+   *
+   * @default - inferred from each file's extension
+   */
+  readonly contentType?: string;
 }
 
 export type ExtendedBucketProps = BucketProps;
@@ -103,10 +113,13 @@ export class ExtendedBucket extends Bucket {
    * Deploys files to the bucket.
    *
    * @param config the deployment configurations
+   * @returns the deployments created, in the order given
    */
-  deploy(config: BucketDeploymentConfig | BucketDeploymentConfig[]) {
+  deploy(
+    config: BucketDeploymentConfig | BucketDeploymentConfig[],
+  ): BucketDeployment[] {
     const configs = Array.isArray(config) ? config : [config];
-    for (const c of configs) {
+    return configs.map((c) => {
       const sources = (Array.isArray(c.source) ? c.source : [c.source]).map(
         (s) => (typeof s === 'string' ? Source.asset(s) : s),
       );
@@ -120,7 +133,7 @@ export class ExtendedBucket extends Bucket {
           ? c.include
           : [c.include]
         : undefined;
-      new BucketDeployment(this, `Deploy${this.nextDeployCount()}`, {
+      return new BucketDeployment(this, `Deploy${this.nextDeployCount()}`, {
         sources,
         destinationBucket: this,
         destinationKeyPrefix: c.prefix,
@@ -129,8 +142,9 @@ export class ExtendedBucket extends Bucket {
         exclude,
         include,
         memoryLimit: c.memoryLimit ?? 512,
+        contentType: c.contentType,
       });
-    }
+    });
   }
 
   /**

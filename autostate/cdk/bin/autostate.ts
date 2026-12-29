@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import 'source-map-support/register';
-import {AutoStateStack} from '../lib/autostate-stack';
 import {ExtendedApp} from 'truemark-cdk-lib/aws-cdk';
+import {AutoStateStack} from '../lib/autostate-stack';
 
 const app = new ExtendedApp({
   standardTags: {

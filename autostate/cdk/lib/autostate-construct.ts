@@ -1,26 +1,26 @@
-import {Construct} from 'constructs';
 import {Duration, RemovalPolicy} from 'aws-cdk-lib';
-import {IEventBus, Rule} from 'aws-cdk-lib/aws-events';
+import {type IEventBus, Rule} from 'aws-cdk-lib/aws-events';
+import {SfnStateMachine} from 'aws-cdk-lib/aws-events-targets';
 import {Queue, QueueEncryption} from 'aws-cdk-lib/aws-sqs';
-import {SchedulerFunction} from './scheduler-function';
 import {
   Choice,
   Condition,
+  DefinitionBody,
   Fail,
   JsonPath,
   Pass,
+  Map as SfnMap,
   StateMachine,
   StateMachineType,
   Wait,
   WaitTime,
-  Map as SfnMap,
-  DefinitionBody,
 } from 'aws-cdk-lib/aws-stepfunctions';
 import {
   CallAwsService,
   LambdaInvoke,
 } from 'aws-cdk-lib/aws-stepfunctions-tasks';
-import {SfnStateMachine} from 'aws-cdk-lib/aws-events-targets';
+import {Construct} from 'constructs';
+import {SchedulerFunction} from './scheduler-function';
 
 export interface AutoStateProps {
   readonly tagPrefix?: string;
@@ -441,7 +441,7 @@ export class AutoState extends Construct {
         source: ['aws.tag'],
         detailType: ['Tag Change on Resource'],
         detail: {
-          'service': ['ec2', 'rds', 'ecs'],
+          service: ['ec2', 'rds', 'ecs'],
           'resource-type': ['service', 'cluster', 'instance', 'db'],
           'changed-tag-keys': [
             'autostate:stop-schedule',

@@ -1,17 +1,17 @@
-import * as logging from '@nr1e/logging';
 import {createHash} from 'node:crypto';
-import {
-  CreateDeliveryStreamCommand,
-  DeliveryStreamStatus,
-  DescribeDeliveryStreamCommand,
-  FirehoseClient,
-  ProcessorType,
-} from '@aws-sdk/client-firehose';
-import {getAccountId} from './sts-helper.mjs';
 import {
   CloudWatchLogsClient,
   CreateLogStreamCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
+import {
+  CreateDeliveryStreamCommand,
+  type DeliveryStreamStatus,
+  DescribeDeliveryStreamCommand,
+  FirehoseClient,
+  ProcessorType,
+} from '@aws-sdk/client-firehose';
+import * as logging from '@nr1e/logging';
+import {getAccountId} from './sts-helper.mjs';
 
 const log = logging.getLogger('firehose-helper');
 const client = new FirehoseClient({});

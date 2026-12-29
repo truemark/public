@@ -1,6 +1,6 @@
-import {ExtendedQueue, ExtendedQueueProps} from 'truemark-cdk-lib/aws-sqs';
-import {Construct} from 'constructs';
-import {CfnAlarm} from 'aws-cdk-lib/aws-cloudwatch';
+import type {CfnAlarm} from 'aws-cdk-lib/aws-cloudwatch';
+import type {Construct} from 'constructs';
+import {ExtendedQueue, type ExtendedQueueProps} from 'truemark-cdk-lib/aws-sqs';
 
 //Interface to expose the physical name of an alarm from within the AlarmBase class
 interface AlarmWithProtectedMembers {
@@ -36,8 +36,8 @@ export class NoBreachingExtendedQueue extends ExtendedQueue {
    */
   private setAlarmsMissingDataTreatment(): void {
     // Get all alarms managed by ExtendedQueue
-    const criticalAlarms = this.queueAlarms.getCriticalAlarms();
-    const warningAlarms = this.queueAlarms.getWarningAlarms();
+    const criticalAlarms = this.queueAlarms.criticalAlarms;
+    const warningAlarms = this.queueAlarms.warningAlarms;
 
     //console.log('CriticalAlarm:', criticalAlarms);
     //console.log('warningAlarms:', warningAlarms);

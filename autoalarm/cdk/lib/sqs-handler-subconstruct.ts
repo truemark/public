@@ -1,16 +1,17 @@
-import {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
+import {Duration, Stack} from 'aws-cdk-lib';
 import {
   Effect,
-  IRole,
+  type IRole,
   PolicyStatement,
   Role,
   ServicePrincipal,
 } from 'aws-cdk-lib/aws-iam';
-import {Construct} from 'constructs';
-import * as path from 'path';
-import {Duration, Stack} from 'aws-cdk-lib';
 import {Architecture} from 'aws-cdk-lib/aws-lambda';
 import {SqsEventSource} from 'aws-cdk-lib/aws-lambda-event-sources';
+import {Construct} from 'constructs';
+import * as path from 'path';
+import type {ExtendedNodejsFunction} from 'truemark-cdk-lib/aws-lambda';
+import {AutoAlarmFunction} from './auto-alarm-function';
 import {NoBreachingExtendedQueue} from './extended-libs-subconstruct';
 
 export class SqsHandlerSubConstruct extends Construct {
@@ -169,7 +170,7 @@ export class SqsHandlerSubConstruct extends Construct {
     role: IRole,
     mainFunctionQueueURL: string,
   ): ExtendedNodejsFunction {
-    return new ExtendedNodejsFunction(this, 'SQSHandlerFunction', {
+    return new AutoAlarmFunction(this, 'SQSHandlerFunction', {
       entry: path.join(
         __dirname,
         '..',
