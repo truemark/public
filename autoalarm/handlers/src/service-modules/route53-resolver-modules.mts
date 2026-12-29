@@ -2,7 +2,7 @@ import {
   ListTagsForResourceCommand,
   Route53ResolverClient,
 } from '@aws-sdk/client-route53resolver';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import {ROUTE53_RESOLVER_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
@@ -12,7 +12,7 @@ import {
 } from '../alarm-configs/utils/index.mjs';
 import type {Tag} from '../types/index.mjs';
 
-const log: logging.Logger = logging.getLogger('route53-resolver-modules');
+const log = getLogger(['AutoAlarm', 'route53-resolver-modules']);
 const region = process.env.AWS_REGION;
 const retryStrategy = new ConfiguredRetryStrategy(20);
 const route53ResolverClient = new Route53ResolverClient({
@@ -57,11 +57,10 @@ export async function manageInactiveR53ResolverAlarms(endpointId: string) {
   try {
     await deleteExistingAlarms('R53R', endpointId, metricConfigs);
   } catch (e) {
-    log
-      .error()
-      .str('function', 'manageInactiveR53ResolverAlarms')
-      .err(e)
-      .msg(`Error deleting R53R alarms: ${e}`);
+    log.error('Error deleting R53R alarms', {
+      function: 'manageInactiveR53ResolverAlarms',
+      err: e,
+    });
     throw new Error(`Error deleting R53R alarms: ${e}`);
   }
 }
@@ -100,13 +99,12 @@ export async function parseR53ResolverEventAndCreateAlarms(
       endpointId = event.resources[0];
       eventType = 'TagChange';
       tags = event.detail.tags || {};
-      log
-        .info()
-        .str('function', 'parseR53ResolverEventAndCreateAlarms')
-        .str('eventType', 'TagChange')
-        .str('endpointId', endpointId)
-        .str('changedTags', JSON.stringify(event.detail['changed-tag-keys']))
-        .msg('Processing Tag Change event');
+      log.info('Processing Tag Change event', {
+        function: 'parseR53ResolverEventAndCreateAlarms',
+        eventType: 'TagChange',
+        endpointId,
+        changedTags: JSON.stringify(event.detail['changed-tag-keys']),
+      });
       break;
 
     case 'AWS API Call via CloudTrail':
@@ -114,62 +112,56 @@ export async function parseR53ResolverEventAndCreateAlarms(
         case 'CreateResolverEndpoint':
           endpointId = event.detail.responseElements?.resolverEndpoint?.id;
           eventType = 'Create';
-          log
-            .info()
-            .str('function', 'parseR53ResolverEventAndCreateAlarms')
-            .str('eventType', 'Create')
-            .str('endpointId', endpointId)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing CreateResolverEndpoint event');
+          log.info('Processing CreateResolverEndpoint event', {
+            function: 'parseR53ResolverEventAndCreateAlarms',
+            eventType: 'Create',
+            endpointId,
+            requestId: event.detail.requestID,
+          });
           if (endpointId) {
             // ListTagsForResource requires an ARN, but the CloudTrail event
             // only carries the bare endpoint ID. Build the ARN from the event.
             tags = await fetchR53ResolverTags(
               buildR53ResolverArn(event, endpointId),
             );
-            log
-              .info()
-              .str('function', 'parseR53ResolverEventAndCreateAlarms')
-              .str('endpointId', endpointId)
-              .str('tags', JSON.stringify(tags))
-              .msg('Fetched tags for new Route 53 Resolver endpoint');
+            log.info('Fetched tags for new Route 53 Resolver endpoint', {
+              function: 'parseR53ResolverEventAndCreateAlarms',
+              endpointId,
+              tags: JSON.stringify(tags),
+            });
           } else {
-            log
-              .warn()
-              .str('function', 'parseR53ResolverEventAndCreateAlarms')
-              .str('eventType', 'Create')
-              .msg('Endpoint ID not found in CreateResolverEndpoint event');
+            log.warn('Endpoint ID not found in CreateResolverEndpoint event', {
+              function: 'parseR53ResolverEventAndCreateAlarms',
+              eventType: 'Create',
+            });
           }
           break;
 
         case 'DeleteResolverEndpoint':
           endpointId = event.detail.requestParameters?.resolverEndpointId;
           eventType = 'Delete';
-          log
-            .info()
-            .str('function', 'parseR53ResolverEventAndCreateAlarms')
-            .str('eventType', 'Delete')
-            .str('endpointId', endpointId)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing DeleteResolverEndpoint event');
+          log.info('Processing DeleteResolverEndpoint event', {
+            function: 'parseR53ResolverEventAndCreateAlarms',
+            eventType: 'Delete',
+            endpointId,
+            requestId: event.detail.requestID,
+          });
           break;
 
         default:
-          log
-            .warn()
-            .str('function', 'parseR53ResolverEventAndCreateAlarms')
-            .str('eventName', event.detail.eventName)
-            .str('requestId', event.detail.requestID)
-            .msg('Unexpected CloudTrail event type');
+          log.warn('Unexpected CloudTrail event type', {
+            function: 'parseR53ResolverEventAndCreateAlarms',
+            eventName: event.detail.eventName,
+            requestId: event.detail.requestID,
+          });
       }
       break;
 
     default:
-      log
-        .warn()
-        .str('function', 'parseR53ResolverEventAndCreateAlarms')
-        .str('detail-type', event['detail-type'])
-        .msg('Unexpected event type');
+      log.warn('Unexpected event type', {
+        function: 'parseR53ResolverEventAndCreateAlarms',
+        'detail-type': event['detail-type'],
+      });
   }
 
   // Resolve the endpoint identifier. CloudTrail events carry a bare
@@ -178,39 +170,32 @@ export async function parseR53ResolverEventAndCreateAlarms(
     ? endpointId
     : extractR53ResolverNameFromArn(endpointId ?? '');
   if (!resolverName) {
-    log
-      .error()
-      .str('function', 'parseR53ResolverEventAndCreateAlarms')
-      .str('endpointId', endpointId)
-      .str('eventType', eventType)
-      .msg(
-        'Resolved Route 53 Resolver endpoint identifier is empty. Aborting to avoid acting on all R53R alarms.',
-      );
+    log.error(
+      'Resolved Route 53 Resolver endpoint identifier is empty. Aborting to avoid acting on all R53R alarms.',
+      {function: 'parseR53ResolverEventAndCreateAlarms', endpointId, eventType},
+    );
     throw new Error(
       'Resolved Route 53 Resolver endpoint identifier is empty. Aborting to avoid acting on all R53R alarms.',
     );
   }
 
-  log
-    .info()
-    .str('function', 'parseR53ResolverEventAndCreateAlarms')
-    .str('endpointId', endpointId)
-    .str('eventType', eventType)
-    .msg('Finished processing Route 53 Resolver event');
+  log.info('Finished processing Route 53 Resolver event', {
+    function: 'parseR53ResolverEventAndCreateAlarms',
+    endpointId,
+    eventType,
+  });
 
   if (endpointId && (eventType === 'Create' || eventType === 'TagChange')) {
-    log
-      .info()
-      .str('function', 'parseR53ResolverEventAndCreateAlarms')
-      .str('endpointId', endpointId)
-      .msg('Starting to manage Route 53 Resolver alarms');
+    log.info('Starting to manage Route 53 Resolver alarms', {
+      function: 'parseR53ResolverEventAndCreateAlarms',
+      endpointId,
+    });
     await manageR53ResolverAlarms(resolverName, tags); // Use resolverName
   } else if (eventType === 'Delete') {
-    log
-      .info()
-      .str('function', 'parseR53ResolverEventAndCreateAlarms')
-      .str('endpointId', endpointId)
-      .msg('Starting to manage inactive Route 53 Resolver alarms');
+    log.info('Starting to manage inactive Route 53 Resolver alarms', {
+      function: 'parseR53ResolverEventAndCreateAlarms',
+      endpointId,
+    });
     await manageInactiveR53ResolverAlarms(resolverName); // Use resolverName
   }
 

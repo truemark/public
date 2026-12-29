@@ -2,7 +2,7 @@ import {
   CloudWatchLogsClient,
   ListTagsForResourceCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import type {SQSRecord} from 'aws-lambda';
 import {LOGGROUP_CONFIGS} from '../alarm-configs/loggroup-configs.mjs';
@@ -15,7 +15,7 @@ import {
 import type {Tag} from '../types/index.mjs';
 import type {Dimension} from '../types/module-types.mjs';
 
-const log: logging.Logger = logging.getLogger('loggroup-modules');
+const log = getLogger(['AutoAlarm', 'loggroup-modules']);
 const region = process.env.AWS_REGION;
 const retryStrategy = new ConfiguredRetryStrategy(20);
 
@@ -95,12 +95,10 @@ function extractLogGroupIdentifiers(
     notFoundLogLevel: 'debug',
   }).trim();
   if (!arn) {
-    log
-      .debug()
-      .str('function', 'extractLogGroupIdentifiers')
-      .msg(
-        'No LogGroup ARN found in event body; caller will use requestParameters fallback',
-      );
+    log.debug(
+      'No LogGroup ARN found in event body; caller will use requestParameters fallback',
+      {function: 'extractLogGroupIdentifiers'},
+    );
     return void 0;
   }
 
@@ -110,22 +108,20 @@ function extractLogGroupIdentifiers(
     // TagResource and UntagResource are routed for every CloudWatch Logs
     // resource (destinations, deliveries, anomaly detectors), so an ARN with
     // no log-group segment is another resource type, not a malformed one.
-    log
-      .debug()
-      .str('function', 'extractLogGroupIdentifiers')
-      .str('arn', arn)
-      .msg('ARN is not a log group');
+    log.debug('ARN is not a log group', {
+      function: 'extractLogGroupIdentifiers',
+      arn,
+    });
     return void 0;
   }
 
   const resourceName = arnParts[1].replace(/"/g, '').trim();
 
-  log
-    .info()
-    .str('function', 'ExtractLogGroupIdentifiers')
-    .str('arn', arn)
-    .str('LogGroup Name', resourceName)
-    .msg('Extracted LogGroup ARN and LogGroup name');
+  log.info('Extracted LogGroup ARN and LogGroup name', {
+    function: 'ExtractLogGroupIdentifiers',
+    arn,
+    'LogGroup Name': resourceName,
+  });
 
   return {
     arn: arn,
@@ -145,13 +141,10 @@ export async function parseLogGroupEventAndCreateAlarms(
 
   // Early return and log if we're dealing with logstreams:
   if (body.detail.eventName.includes('LogStream')) {
-    log
-      .info()
-      .str('function', 'parseLogGroupEventAndCreateAlarms')
-      .str('eventName', eventName)
-      .msg(
-        'Log stream event. No Alarm management necessary, please tag LogGroup instead of LogStream for autoalarm management',
-      );
+    log.info(
+      'Log stream event. No Alarm management necessary, please tag LogGroup instead of LogStream for autoalarm management',
+      {function: 'parseLogGroupEventAndCreateAlarms', eventName},
+    );
     return;
   }
 
@@ -159,12 +152,11 @@ export async function parseLogGroupEventAndCreateAlarms(
   // can still carry requestParameters, and looking its log group up then
   // fails the record and retries it into the failed queue.
   if (detail.errorCode) {
-    log
-      .info()
-      .str('function', 'parseLogGroupEventAndCreateAlarms')
-      .str('eventName', eventName)
-      .str('errorCode', detail.errorCode)
-      .msg('Skipping failed Logs API call');
+    log.info('Skipping failed Logs API call', {
+      function: 'parseLogGroupEventAndCreateAlarms',
+      eventName,
+      errorCode: detail.errorCode,
+    });
     return;
   }
 
@@ -174,20 +166,18 @@ export async function parseLogGroupEventAndCreateAlarms(
   }
 
   if (!logGroupInfo) {
-    log
-      .debug()
-      .str('function', 'parseLogGroupEventAndCreateAlarms')
-      .str('eventName', eventName)
-      .msg('No ARN in event body; falling back to requestParameters');
+    log.debug('No ARN in event body; falling back to requestParameters', {
+      function: 'parseLogGroupEventAndCreateAlarms',
+      eventName,
+    });
 
     // With no requestParameters there is no log group to act on — skip
     // quietly.
     if (!body.detail.requestParameters) {
-      log
-        .debug()
-        .str('function', 'parseLogGroupEventAndCreateAlarms')
-        .str('eventName', eventName)
-        .msg('requestParameters is null (failed API call) — skipping event');
+      log.debug(
+        'requestParameters is null (failed API call) — skipping event',
+        {function: 'parseLogGroupEventAndCreateAlarms', eventName},
+      );
       return;
     }
 
@@ -196,21 +186,19 @@ export async function parseLogGroupEventAndCreateAlarms(
     // one, this is a tag event for a Logs resource that is not a log group,
     // which AutoAlarm does not manage.
     if (!resourceName) {
-      log
-        .info()
-        .str('function', 'parseLogGroupEventAndCreateAlarms')
-        .str('eventName', eventName)
-        .msg('Event is not for a log group - skipping');
+      log.info('Event is not for a log group - skipping', {
+        function: 'parseLogGroupEventAndCreateAlarms',
+        eventName,
+      });
       return;
     }
     arn = `arn:aws:logs:${body.region}:${body.account}:log-group:${resourceName}`;
-    log
-      .info()
-      .str('function', 'parseLogGroupEventAndCreateAlarms')
-      .str('eventName', eventName)
-      .str('logGroupArn', arn)
-      .str('logGroupName', resourceName)
-      .msg('Extracted LogGroup ARN and LogGroup name');
+    log.info('Extracted LogGroup ARN and LogGroup name', {
+      function: 'parseLogGroupEventAndCreateAlarms',
+      eventName,
+      logGroupArn: arn,
+      logGroupName: resourceName,
+    });
   }
 
   // bedrock-agentcore creates and destroys log groups continuously; skip all
@@ -220,31 +208,29 @@ export async function parseLogGroupEventAndCreateAlarms(
     resourceName.startsWith('/aws/bedrock-agentcore/') &&
     eventName !== 'DeleteLogGroup'
   ) {
-    log
-      .info()
-      .str('function', 'parseLogGroupEventAndCreateAlarms')
-      .str('logGroupName', resourceName)
-      .msg(
-        'Skipping bedrock-agentcore log group — excluded from AutoAlarm management',
-      );
+    log.info(
+      'Skipping bedrock-agentcore log group — excluded from AutoAlarm management',
+      {
+        function: 'parseLogGroupEventAndCreateAlarms',
+        logGroupName: resourceName,
+      },
+    );
     return;
   }
 
-  log
-    .info()
-    .str('function', 'parseLogGroupEventAndCreateAlarms')
-    .str('eventName', eventName)
-    .str('logGroupArn', arn)
-    .str('logGroupName', resourceName)
-    .msg('Processing log group event');
+  log.info('Processing log group event', {
+    function: 'parseLogGroupEventAndCreateAlarms',
+    eventName,
+    logGroupArn: arn,
+    logGroupName: resourceName,
+  });
 
   // Early alarm deletion if delete event
   if (eventName === 'DeleteLogGroup') {
-    log
-      .info()
-      .str('function', 'parseLogGroupEventAndCreateAlarms')
-      .str('eventName', eventName)
-      .msg('Processing delete log group event');
+    log.info('Processing delete log group event', {
+      function: 'parseLogGroupEventAndCreateAlarms',
+      eventName,
+    });
 
     await deleteExistingAlarms('Logs', arn, metricConfigs);
     return;
@@ -258,13 +244,10 @@ export async function parseLogGroupEventAndCreateAlarms(
   // unexpected value) takes the delete path.
   const isAlarmEnabled = tags['autoalarm:enabled'] === 'true';
   if (!isAlarmEnabled) {
-    log
-      .info()
-      .str('function', 'parseLogGroupEventAndCreateAlarms')
-      .str('logGroupArn', arn)
-      .msg(
-        'autoalarm:enabled tag missing or not set to true - deleting any existing alarms',
-      );
+    log.info(
+      'autoalarm:enabled tag missing or not set to true - deleting any existing alarms',
+      {function: 'parseLogGroupEventAndCreateAlarms', logGroupArn: arn},
+    );
     await deleteExistingAlarms('Logs', arn, metricConfigs);
     return;
   }
@@ -273,12 +256,11 @@ export async function parseLogGroupEventAndCreateAlarms(
   try {
     await manageLogGroupAlarms(arn, resourceName, tags);
   } catch (error) {
-    log
-      .error()
-      .str('function', 'parseLogGroupEventAndCreateAlarms')
-      .str('logGroupArn', arn)
-      .err(error)
-      .msg('Error managing log group alarms');
+    log.error('Error managing log group alarms', {
+      function: 'parseLogGroupEventAndCreateAlarms',
+      logGroupArn: arn,
+      err: error,
+    });
     throw new Error(
       `Failed to manage alarms for log group ${resourceName}: ${error}`,
     );

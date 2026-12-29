@@ -9,7 +9,7 @@ import {
   DescribeTagsCommand,
   EC2Client,
 } from '@aws-sdk/client-ec2';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import {EC2_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
@@ -34,7 +34,7 @@ import {
   ValidInstanceState,
 } from '../types/index.mjs';
 
-const log: logging.Logger = logging.getLogger('ec2-modules');
+const log = getLogger(['AutoAlarm', 'ec2-modules']);
 export const prometheusWorkspaceId: string =
   process.env.PROMETHEUS_WORKSPACE_ID || '';
 const region = process.env.AWS_REGION;
@@ -67,21 +67,19 @@ async function getMemoryMetricsFromCloudWatch(
   const command = new ListMetricsCommand(params);
   const response = await cloudWatchClient.send(command);
   const metrics = response.Metrics || [];
-  log
-    .info()
-    .str('function', 'getMemoryMetricsFromCloudWatch')
-    .str('instanceId', instanceId)
-    .str('metricName', metricName)
-    .str('metrics', JSON.stringify(metrics))
-    .msg('Fetched CloudWatch metrics');
+  log.info('Fetched CloudWatch metrics', {
+    function: 'getMemoryMetricsFromCloudWatch',
+    instanceId,
+    metricName,
+    metrics: JSON.stringify(metrics),
+  });
 
   if (metrics.length >= 1) {
-    log
-      .info()
-      .str('function', 'getMemoryMetricsFromCloudWatch')
-      .str('instanceId', instanceId)
-      .str('metricName', metricName)
-      .msg('Memory metrics found for instance');
+    log.info('Memory metrics found for instance', {
+      function: 'getMemoryMetricsFromCloudWatch',
+      instanceId,
+      metricName,
+    });
     return true;
   } else {
     return false;
@@ -119,13 +117,12 @@ async function getStoragePathsFromCloudWatch(
   const command = new ListMetricsCommand(params);
   const response = await cloudWatchClient.send(command);
   const metrics = response.Metrics || [];
-  log
-    .info()
-    .str('function', 'getStoragePathsFromCloudWatch')
-    .str('instanceId', instanceId)
-    .str('metricName', metricName)
-    .str('metrics', JSON.stringify(metrics))
-    .msg('Fetched CloudWatch metrics');
+  log.info('Fetched CloudWatch metrics', {
+    function: 'getStoragePathsFromCloudWatch',
+    instanceId,
+    metricName,
+    metrics: JSON.stringify(metrics),
+  });
 
   // Initialize a result object to store dimensions grouped by path
   const paths: PathMetrics = {};
@@ -193,45 +190,40 @@ async function getInstanceDetails(
       const privateIP = instance.PrivateIpAddress ?? '';
 
       if (!platform) {
-        log
-          .info()
-          .str('function', 'getInstanceDetails')
-          .err('No platform details found')
-          .str('instanceId', instanceId)
-          .msg('No platform details found');
+        log.info('No platform details found', {
+          function: 'getInstanceDetails',
+          err: 'No platform details found',
+          instanceId,
+        });
         throw new Error('No platform details found');
       }
-      log
-        .info()
-        .str('function', 'getInstanceDetails')
-        .str('instanceId', instanceId)
-        .str('platform', platform)
-        .str('privateIP', privateIP)
-        .msg('Fetched instance details');
+      log.info('Fetched instance details', {
+        function: 'getInstanceDetails',
+        instanceId,
+        platform,
+        privateIP,
+      });
       return {platform, privateIP};
     } else {
-      log
-        .info()
-        .str('function', 'getInstanceDetails')
-        .str('instanceId', instanceId)
-        .msg('No reservations found or no instances in reservation');
+      log.info('No reservations found or no instances in reservation', {
+        function: 'getInstanceDetails',
+        instanceId,
+      });
       return undefined;
     }
   } catch (error) {
     if (error instanceof Error && error.name === 'InvalidInstanceID.NotFound') {
-      log
-        .info()
-        .str('function', 'getInstanceDetails')
-        .str('instanceId', instanceId)
-        .msg('Instance not found');
+      log.info('Instance not found', {
+        function: 'getInstanceDetails',
+        instanceId,
+      });
       return undefined;
     }
-    log
-      .error()
-      .str('function', 'getInstanceDetails')
-      .err(error)
-      .str('instanceId', instanceId)
-      .msg('Failed to fetch instance details');
+    log.error('Failed to fetch instance details', {
+      function: 'getInstanceDetails',
+      err: error,
+      instanceId,
+    });
     throw error;
   }
 }
@@ -259,13 +251,12 @@ export async function createStatusAlarmForInstance(
   try {
     alarmExists = await doesAlarmExist(alarmName);
   } catch (error) {
-    log
-      .error()
-      .str('function', 'createStatusAlarmForInstance')
-      .err(error)
-      .str('alarmName', alarmName)
-      .str('instanceId', instanceId)
-      .msg('Error checking for alarm');
+    log.error('Error checking for alarm', {
+      function: 'createStatusAlarmForInstance',
+      err: error,
+      alarmName,
+      instanceId,
+    });
     throw error;
   }
   if (!alarmExists) {
@@ -285,36 +276,32 @@ export async function createStatusAlarmForInstance(
         TreatMissingData: 'breaching',
       }),
     );
-    log
-      .info()
-      .str('function', 'createStatusAlarmForInstance')
-      .str('alarmName', alarmName)
-      .str('instanceId', instanceId)
-      .msg('Created alarm');
+    log.info('Created alarm', {
+      function: 'createStatusAlarmForInstance',
+      alarmName,
+      instanceId,
+    });
   } else {
-    log
-      .info()
-      .str('function', 'createStatusAlarmForInstance')
-      .str('alarmName', alarmName)
-      .str('instanceId', instanceId)
-      .msg('Alarm already exists for instance');
+    log.info('Alarm already exists for instance', {
+      function: 'createStatusAlarmForInstance',
+      alarmName,
+      instanceId,
+    });
   }
 }
 
 async function checkAndManageStatusAlarm(instanceId: string, tags: Tag) {
   if (tags['autoalarm:enabled'] === 'false') {
     await deleteAlarm(`AutoAlarm-EC2-${instanceId}-StatusCheckFailed`);
-    log.info().msg('Status check alarm creation skipped due to tag settings.');
+    log.info('Status check alarm creation skipped due to tag settings.');
   } else if (tags['autoalarm:enabled'] === 'true') {
     // Create status check alarm if not disabled
     await createStatusAlarmForInstance(instanceId);
   } else if (tags['autoalarm:enabled'] in tags) {
-    log
-      .warn()
-      .str('function', 'checkAndManageStatusAlarm')
-      .msg(
-        'autoalarm:enabled tag exists but has unexpected value. checking for alarm and creating if it does not exist',
-      );
+    log.warn(
+      'autoalarm:enabled tag exists but has unexpected value. checking for alarm and creating if it does not exist',
+      {function: 'checkAndManageStatusAlarm'},
+    );
     await createStatusAlarmForInstance(instanceId);
   }
 }
@@ -378,13 +365,13 @@ async function handleAlarmCreation(
       );
 
       if (memoryMetricsExist) {
-        log
-          .info()
-          .str('function', 'manageActiveEC2InstanceAlarms')
-          .str('EC2 instance ID', instanceId)
-          .msg(
-            `Found memory metrics. Proceeding with memory ${alarmMessage} creation`,
-          );
+        log.info(
+          `Found memory metrics. Proceeding with memory ${alarmMessage} creation`,
+          {
+            function: 'manageActiveEC2InstanceAlarms',
+            'EC2 instance ID': instanceId,
+          },
+        );
 
         const alarms = await alarmFunction(
           resolvedConfig,
@@ -397,13 +384,13 @@ async function handleAlarmCreation(
           alarmsToKeep.add(alarmName);
         });
       } else {
-        log
-          .warn()
-          .str('function', 'manageActiveEC2InstanceAlarms')
-          .str('EC2 instance ID', instanceId)
-          .msg(
-            `No memory metrics found. Skipping memory ${alarmMessage} creation`,
-          );
+        log.warn(
+          `No memory metrics found. Skipping memory ${alarmMessage} creation`,
+          {
+            function: 'manageActiveEC2InstanceAlarms',
+            'EC2 instance ID': instanceId,
+          },
+        );
       }
       break;
     }
@@ -451,14 +438,14 @@ async function handleAlarmCreation(
             Name: dimension.Name,
             Value: dimension.Value,
           }));
-          log
-            .info()
-            .str('function', 'handleAlarmCreation')
-            .str('EC2 instance ID', instanceId)
-            .obj('dimensions', dimensions_props)
-            .msg(
-              `Found storage metrics. Proceeding with storage ${alarmMessage} creation`,
-            );
+          log.info(
+            `Found storage metrics. Proceeding with storage ${alarmMessage} creation`,
+            {
+              function: 'handleAlarmCreation',
+              'EC2 instance ID': instanceId,
+              dimensions: dimensions_props,
+            },
+          );
 
           const alarms = await alarmFunction(
             resolvedConfig,
@@ -473,24 +460,18 @@ async function handleAlarmCreation(
           });
         }
       } else {
-        log
-          .info()
-          .str('function', 'handleAlarmCreation')
-          .str('EC2 instance ID', instanceId)
-          .msg(
-            `No storage metrics found. Skipping storage ${alarmMessage} creation`,
-          );
+        log.info(
+          `No storage metrics found. Skipping storage ${alarmMessage} creation`,
+          {function: 'handleAlarmCreation', 'EC2 instance ID': instanceId},
+        );
       }
       break;
     }
     default: {
-      log
-        .info()
-        .str('function', 'handleAlarmCreation')
-        .str('EC2 instance ID', instanceId)
-        .msg(
-          `Metrics for ${alarmType} alarm are OS agnostic. Proceeding with ${alarmMessage} creation`,
-        );
+      log.info(
+        `Metrics for ${alarmType} alarm are OS agnostic. Proceeding with ${alarmMessage} creation`,
+        {function: 'handleAlarmCreation', 'EC2 instance ID': instanceId},
+      );
 
       const alarms = await alarmFunction(
         config,
@@ -519,12 +500,11 @@ async function handleCloudWatchAlarms(
   alarmsToKeep.add(`AutoAlarm-EC2-${instanceID}-StatusCheckFailed`);
 
   for (const config of metricConfigs) {
-    log
-      .info()
-      .str('function', 'manageActiveEC2InstanceAlarms')
-      .obj('config', config)
-      .str('EC2 instance ID', instanceID)
-      .msg('Processing metric configuration');
+    log.info('Processing metric configuration', {
+      function: 'manageActiveEC2InstanceAlarms',
+      config,
+      'EC2 instance ID': instanceID,
+    });
 
     const tagValue = tags[`autoalarm:${config.tagKey}`];
     const updatedDefaults = parseMetricAlarmOptions(
@@ -556,10 +536,7 @@ async function handleCloudWatchAlarms(
     (alarm) => !alarmsToKeep.has(alarm),
   );
 
-  log
-    .info()
-    .obj('alarms to delete', alarmsToDelete)
-    .msg('Deleting unnecessary alarms');
+  log.info('Deleting unnecessary alarms', {'alarms to delete': alarmsToDelete});
 
   await massDeleteAlarms(alarmsToDelete);
 }
@@ -589,21 +566,19 @@ export async function manageActiveEC2InstanceAlarms(
 
     for (const {instanceID, tags, state} of activeInstancesInfoArray) {
       try {
-        log
-          .info()
-          .str('function', 'manageActiveEC2InstanceAlarms')
-          .str('EC2 instance ID', instanceID)
-          .msg('Starting alarm management process');
+        log.info('Starting alarm management process', {
+          function: 'manageActiveEC2InstanceAlarms',
+          'EC2 instance ID': instanceID,
+        });
 
         const ec2Metadata = await getActiveInstanceDetails(instanceID);
         if (!ec2Metadata) {
           // Throwing would fail every instance in the batch over one that is
           // gone. Its termination event removes the alarms.
-          log
-            .warn()
-            .str('function', 'manageActiveEC2InstanceAlarms')
-            .str('EC2 instance ID', instanceID)
-            .msg('Instance no longer exists. Skipping alarm management');
+          log.warn('Instance no longer exists. Skipping alarm management', {
+            function: 'manageActiveEC2InstanceAlarms',
+            'EC2 instance ID': instanceID,
+          });
           continue;
         }
 
@@ -622,11 +597,10 @@ export async function manageActiveEC2InstanceAlarms(
             instanceIDsReportingToPrometheus.includes(ec2Metadata.privateIP));
 
         if (!isAlarmEnabled) {
-          log
-            .info()
-            .str('function', 'manageActiveEC2InstanceAlarms')
-            .str('EC2 instance ID', instanceID)
-            .msg('Alarm creation disabled by tag settings');
+          log.info('Alarm creation disabled by tag settings', {
+            function: 'manageActiveEC2InstanceAlarms',
+            'EC2 instance ID': instanceID,
+          });
 
           deleteInstanceAlarmsArray.push({
             instanceID,
@@ -643,14 +617,14 @@ export async function manageActiveEC2InstanceAlarms(
           (tags['autoalarm:target'] === 'prometheus' ||
             (!tags['autoalarm:target'] && reportsToPrometheus))
         ) {
-          log
-            .info()
-            .str('function', 'manageActiveEC2InstanceAlarms')
-            .str('EC2 instance ID', instanceID)
-            .str('privateIP', ec2Metadata.privateIP as string)
-            .msg(
-              'Instance reports to Prometheus. Processing Prometheus alarms',
-            );
+          log.info(
+            'Instance reports to Prometheus. Processing Prometheus alarms',
+            {
+              function: 'manageActiveEC2InstanceAlarms',
+              'EC2 instance ID': instanceID,
+              privateIP: ec2Metadata.privateIP as string,
+            },
+          );
 
           try {
             const CWAlarmsToDelete = await getCWAlarmsForInstance(
@@ -658,22 +632,20 @@ export async function manageActiveEC2InstanceAlarms(
               instanceID,
             );
             if (CWAlarmsToDelete.length > 0) {
-              log
-                .info()
-                .str('function', 'manageActiveEC2InstanceAlarms')
-                .str('EC2 instance ID', instanceID)
-                .obj('CWAlarmsToDelete', CWAlarmsToDelete)
-                .msg('Deleting CloudWatch alarms for instances with auto');
+              log.info('Deleting CloudWatch alarms for instances with auto', {
+                function: 'manageActiveEC2InstanceAlarms',
+                'EC2 instance ID': instanceID,
+                CWAlarmsToDelete,
+              });
 
               await massDeleteAlarms(CWAlarmsToDelete);
             }
           } catch (error) {
-            log
-              .error()
-              .str('function', 'manageActiveEC2InstanceAlarms')
-              .str('EC2 instance ID', instanceID)
-              .err(error)
-              .msg('Failed to delete CloudWatch alarms for instance');
+            log.error('Failed to delete CloudWatch alarms for instance', {
+              function: 'manageActiveEC2InstanceAlarms',
+              'EC2 instance ID': instanceID,
+              err: error,
+            });
             throw new Error(
               `Error deleting CW Alarms for instance ${instanceID}: ${error}`,
             );
@@ -685,14 +657,14 @@ export async function manageActiveEC2InstanceAlarms(
           (!tags['autoalarm:target'] && !reportsToPrometheus) ||
           (tags['autoalarm:target'] === 'prometheus' && !reportsToPrometheus)
         ) {
-          log
-            .info()
-            .str('function', 'manageActiveEC2InstanceAlarms')
-            .str('EC2 instance ID', instanceID)
-            .str('tags', JSON.stringify(tags))
-            .msg(
-              'autoalarm target set to cloudwatch. Creating cloudwatch alarms in place of prometheus alarms',
-            );
+          log.info(
+            'autoalarm target set to cloudwatch. Creating cloudwatch alarms in place of prometheus alarms',
+            {
+              function: 'manageActiveEC2InstanceAlarms',
+              'EC2 instance ID': instanceID,
+              tags: JSON.stringify(tags),
+            },
+          );
 
           if (reportsToPrometheus) {
             deletePrometheusAlarmsArray.push({
@@ -706,24 +678,22 @@ export async function manageActiveEC2InstanceAlarms(
           try {
             await handleCloudWatchAlarms(instanceID, tags, isWindows);
           } catch (error) {
-            log
-              .error()
-              .str('function', 'manageActiveEC2InstanceAlarms')
-              .str('EC2 instance ID', instanceID)
-              .err(error)
-              .msg('Error handling CloudWatch alarms for instance');
+            log.error('Error handling CloudWatch alarms for instance', {
+              function: 'manageActiveEC2InstanceAlarms',
+              'EC2 instance ID': instanceID,
+              err: error,
+            });
             throw new Error(
               `Error handling CW Alarms for instance ${instanceID}: ${error}`,
             );
           }
         }
       } catch (instanceError) {
-        log
-          .error()
-          .str('function', 'manageActiveEC2InstanceAlarms')
-          .str('EC2 instance ID', instanceID)
-          .err(instanceError)
-          .msg('Error processing EC2 instance');
+        log.error('Error processing EC2 instance', {
+          function: 'manageActiveEC2InstanceAlarms',
+          'EC2 instance ID': instanceID,
+          err: instanceError,
+        });
         throw new Error(
           `Error processing instance ${instanceID}: ${instanceError}`,
         );
@@ -733,14 +703,10 @@ export async function manageActiveEC2InstanceAlarms(
     // Process Prometheus alarms
     if (prometheusArray.length > 0) {
       try {
-        log
-          .info()
-          .str('function', 'manageActiveEC2InstanceAlarms')
-          .obj(
-            'instances reporting to Prometheus',
-            instanceIDsReportingToPrometheus,
-          )
-          .msg('Processing Prometheus alarms');
+        log.info('Processing Prometheus alarms', {
+          function: 'manageActiveEC2InstanceAlarms',
+          'instances reporting to Prometheus': instanceIDsReportingToPrometheus,
+        });
 
         await batchUpdatePromRules(
           prometheusWorkspaceId,
@@ -748,11 +714,10 @@ export async function manageActiveEC2InstanceAlarms(
           prometheusArray,
         );
       } catch (error) {
-        log
-          .error()
-          .str('function', 'manageActiveEC2InstanceAlarms')
-          .err(error)
-          .msg('Failed to batch update Prometheus rules');
+        log.error('Failed to batch update Prometheus rules', {
+          function: 'manageActiveEC2InstanceAlarms',
+          err: error,
+        });
         throw new Error(`Error batch updating Prometheus rules: ${error}`);
       }
     }
@@ -760,14 +725,14 @@ export async function manageActiveEC2InstanceAlarms(
     // Delete prometheus alarms if autoalarm:target is set to cloudwatch
     if (deletePrometheusAlarmsArray.length > 0) {
       try {
-        log
-          .info()
-          .str('function', 'manageActiveEC2InstanceAlarms')
-          .str('prometheusWorkspaceId', prometheusWorkspaceId)
-          .obj('deletePrometheusAlarmsArray', deletePrometheusAlarmsArray)
-          .msg(
-            'Deleting Prometheus alarms for instances with autoalarm:target set to cloudwatch',
-          );
+        log.info(
+          'Deleting Prometheus alarms for instances with autoalarm:target set to cloudwatch',
+          {
+            function: 'manageActiveEC2InstanceAlarms',
+            prometheusWorkspaceId,
+            deletePrometheusAlarmsArray,
+          },
+        );
 
         await batchPromRulesDeletion(
           prometheusWorkspaceId,
@@ -775,31 +740,27 @@ export async function manageActiveEC2InstanceAlarms(
           'ec2',
         );
       } catch (error) {
-        log
-          .error()
-          .str('function', 'manageActiveEC2InstanceAlarms')
-          .err(error)
-          .msg('Failed to delete Prometheus alarms');
+        log.error('Failed to delete Prometheus alarms', {
+          function: 'manageActiveEC2InstanceAlarms',
+          err: error,
+        });
         throw new Error(`Error deleting Prometheus alarms: ${error}`);
       }
     }
 
     // Delete CloudWatch Alarms for instances with autoalarm:enabled = false
     try {
-      log
-        .info()
-        .msg(
-          'Deleting CW alarms for instances with autoalarm:enabled set to false',
-        );
+      log.info(
+        'Deleting CW alarms for instances with autoalarm:enabled set to false',
+      );
 
       const disabledAlarms = await getDisabledAlarms(deleteInstanceAlarmsArray);
       await massDeleteAlarms(disabledAlarms);
     } catch (error) {
-      log
-        .error()
-        .str('function', 'manageActiveEC2InstanceAlarms')
-        .err(error)
-        .msg('Failed to delete CW alarms for disabled instances');
+      log.error('Failed to delete CW alarms for disabled instances', {
+        function: 'manageActiveEC2InstanceAlarms',
+        err: error,
+      });
       throw new Error(
         `Error deleting CW alarms for disabled instances: ${error}`,
       );
@@ -807,11 +768,9 @@ export async function manageActiveEC2InstanceAlarms(
 
     // Delete Prometheus alarms for instances with autoalarm:enabled = false
     try {
-      log
-        .info()
-        .msg(
-          'Deleting Prometheus alarms for instances with autoalarm:enabled set to false if they exist.',
-        );
+      log.info(
+        'Deleting Prometheus alarms for instances with autoalarm:enabled set to false if they exist.',
+      );
 
       if (prometheusWorkspaceId && deleteInstanceAlarmsArray.length > 0) {
         await batchPromRulesDeletion(
@@ -821,21 +780,19 @@ export async function manageActiveEC2InstanceAlarms(
         );
       }
     } catch (error) {
-      log
-        .error()
-        .str('function', 'manageActiveEC2InstanceAlarms')
-        .err(error)
-        .msg('Failed to delete Prometheus alarms for disabled instances');
+      log.error('Failed to delete Prometheus alarms for disabled instances', {
+        function: 'manageActiveEC2InstanceAlarms',
+        err: error,
+      });
       throw new Error(
         `Error deleting Prometheus alarms for disabled instances: ${error}`,
       );
     }
   } catch (error) {
-    log
-      .error()
-      .str('function', 'manageActiveEC2InstanceAlarms')
-      .err(error)
-      .msg('Unhandled error in manageActiveEC2InstanceAlarms function');
+    log.error('Unhandled error in manageActiveEC2InstanceAlarms function', {
+      function: 'manageActiveEC2InstanceAlarms',
+      err: error,
+    });
     throw error; // Re-throw the error for higher-level handling
   }
 }
@@ -891,14 +848,14 @@ export async function manageInactiveInstanceAlarms(
 
     // Delete all prometheus alarms for instance if they exist.
     if (prometheusAlarmsToDelete.length > 0) {
-      log
-        .info()
-        .str('function', 'manageInactiveInstanceAlarms')
-        .str('prometheusWorkspaceId', prometheusWorkspaceId)
-        .obj('prometheusAlarmsToDelete', prometheusAlarmsToDelete)
-        .msg(
-          'Deleting Prometheus alarms for inactive instances that are reporting to prometheus if those alarm rules exist.',
-        );
+      log.info(
+        'Deleting Prometheus alarms for inactive instances that are reporting to prometheus if those alarm rules exist.',
+        {
+          function: 'manageInactiveInstanceAlarms',
+          prometheusWorkspaceId,
+          prometheusAlarmsToDelete,
+        },
+      );
       await batchPromRulesDeletion(
         prometheusWorkspaceId,
         prometheusAlarmsToDelete,
@@ -906,11 +863,10 @@ export async function manageInactiveInstanceAlarms(
       );
     }
   } catch (e) {
-    log
-      .error()
-      .str('function', 'manageInactiveInstanceAlarms')
-      .err(e)
-      .msg(`Error deleting alarms: ${e}`);
+    log.error('Error deleting alarms', {
+      function: 'manageInactiveInstanceAlarms',
+      err: e,
+    });
     throw new Error(`Error deleting alarms: ${e}`);
   }
 }
@@ -920,7 +876,7 @@ export async function getEC2IdAndState(
   event: any,
 ): Promise<{instanceId: string; state: ValidInstanceState}> {
   const instanceId = event.resources[0].split('/').pop();
-  log.info().str('resourceId', instanceId).msg('Processing tag event');
+  log.info('Processing tag event', {resourceId: instanceId});
 
   const describeInstancesResponse = await ec2Client.send(
     new DescribeInstancesCommand({

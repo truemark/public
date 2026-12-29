@@ -1,5 +1,4 @@
-import type {Level} from '@nr1e/logging';
-import * as logging from '@nr1e/logging';
+import {getLogger, initialize} from '@nr1e/logging';
 import {
   createOrUpdateSubscriptionFilter,
   deleteSubscriptionFilter,
@@ -15,6 +14,7 @@ import {
   resolveDeliveryStreamName,
   waitForDeliveryStreamActivation,
 } from './firehose-helper.mjs';
+import {parseLogLevel} from './log-level.mjs';
 import {
   DEFAULT_OCSF_EVENT_CLASS,
   isSupportedOcsfEventClass,
@@ -22,7 +22,10 @@ import {
 } from './ocsf/ocsf-event-classes.mjs';
 import {buildSecurityLakeDeliveryStreamName} from './security-lake-delivery-stream-name.mjs';
 
-const log = logging.getRootLogger();
+const loggingInit = initialize({
+  level: parseLogLevel(process.env.LOG_LEVEL || 'warn'),
+});
+const log = getLogger(['AutoLog', 'main-handler']);
 
 const DEST_FILTER_NAME = 'AutoLog';
 const SECURITY_LAKE_FILTER_NAME = 'AutoLogSecurityLake';
@@ -87,10 +90,9 @@ async function handleDestTagEvent(props: HandleDestTagEventProps) {
   const isDisabled = props.tags.disabled?.toLowerCase() === 'true';
   if (isDisabled) {
     await teardownSubscriptionFilter(props.logGroupName, DEST_FILTER_NAME);
-    log
-      .info()
-      .str('arn', props.resourceArn)
-      .msg('AutoLog subscription filter is removed');
+    log.info('AutoLog subscription filter is removed', {
+      arn: props.resourceArn,
+    });
     return;
   }
 
@@ -102,7 +104,7 @@ async function handleDestTagEvent(props: HandleDestTagEventProps) {
 
   const parts = dest.split('/');
   if (parts.length !== 2) {
-    log.error().str('dest', dest).msg('Invalid destination');
+    log.error('Invalid destination', {dest});
     return;
   }
   const bucketName = parts[0];
@@ -124,10 +126,9 @@ async function handleDestTagEvent(props: HandleDestTagEventProps) {
       if ((e as Error).name !== 'ResourceInUseException') {
         throw e;
       }
-      log
-        .debug()
-        .str('name', name)
-        .msg('Delivery stream is being created by another invocation');
+      log.debug('Delivery stream is being created by another invocation', {
+        name,
+      });
     }
   }
   details = await waitForDeliveryStreamActivation(name);
@@ -174,14 +175,14 @@ async function handleSecurityLakeTagEvent(
       ? rawClass
       : DEFAULT_OCSF_EVENT_CLASS;
   if (rawClass !== undefined && !isSupportedOcsfEventClass(rawClass)) {
-    log
-      .error()
-      .str('arn', props.resourceArn)
-      .str('securitylakeclass', rawClass)
-      .obj('supportedClasses', SUPPORTED_OCSF_EVENT_CLASSES)
-      .msg(
-        'Unsupported autolog:securitylakeclass value, falling back to default',
-      );
+    log.error(
+      'Unsupported autolog:securitylakeclass value, falling back to default',
+      {
+        arn: props.resourceArn,
+        securitylakeclass: rawClass,
+        supportedClasses: SUPPORTED_OCSF_EVENT_CLASSES,
+      },
+    );
   }
 
   const name = buildSecurityLakeDeliveryStreamName(eventClass);
@@ -195,11 +196,7 @@ async function handleSecurityLakeTagEvent(
 }
 
 export async function handler(event: unknown): Promise<void> {
-  await logging.initialize({
-    svc: 'AutoLog',
-    name: 'main-handler',
-    level: (process.env['LOG_LEVEL'] as Level) || 'warn',
-  });
+  await loggingInit;
 
   const deliveryStreamRoleArn = process.env.DELIVERY_STREAM_ROLE_ARN;
   if (deliveryStreamRoleArn === undefined) {
@@ -216,7 +213,7 @@ export async function handler(event: unknown): Promise<void> {
   }
 
   if (isTagEvent(event)) {
-    log.trace().obj('event', event).msg('Received tag event');
+    log.trace('Received tag event', {event});
     const failed: string[] = [];
     for (const resource of event.resources) {
       let logGroupName: string;
@@ -225,11 +222,7 @@ export async function handler(event: unknown): Promise<void> {
         logGroupName = parseLogGroupName(resource);
         tags = (await getLogGroupTags(resource)) ?? {};
       } catch (e) {
-        log
-          .error()
-          .err(e)
-          .obj('event', event)
-          .msg('Error occurred processing event');
+        log.error('Error occurred processing event', {err: e, event});
         failed.push(resource);
         continue;
       }
@@ -257,12 +250,11 @@ export async function handler(event: unknown): Promise<void> {
       for (const [i, tag] of Object.keys(destinations).entries()) {
         const result = results[i];
         if (result.status === 'rejected') {
-          log
-            .error()
-            .err(result.reason)
-            .str('arn', resource)
-            .str('tag', tag)
-            .msg('Error occurred processing destination');
+          log.error('Error occurred processing destination', {
+            err: result.reason,
+            arn: resource,
+            tag,
+          });
           failed.push(`${resource} (${tag})`);
         }
       }
@@ -273,8 +265,8 @@ export async function handler(event: unknown): Promise<void> {
       throw new Error(`Failed to process resources: ${failed.join(', ')}`);
     }
   } else if (isLogGroupEvent(event)) {
-    log.trace().obj('event', event).msg('Received log group event');
+    log.trace('Received log group event', {event});
   } else {
-    log.error().unknown('event', event).msg('Unknown event');
+    log.error('Unknown event', {event});
   }
 }

@@ -7,9 +7,9 @@ import {
   UntagResourceCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
 import * as arnp from '@aws-sdk/util-arn-parser';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 
-const log = logging.getLogger('cloudwatch-helper');
+const log = getLogger(['AutoLog', 'cloudwatch-helper']);
 const client = new CloudWatchLogsClient({});
 
 export function parseLogGroupName(arn: string): string {
@@ -48,7 +48,7 @@ export async function getLogGroupTags(
     return null;
   }
   const tags: LogGroupTags = {dest, disabled, securitylake, securitylakeclass};
-  log.trace().unknown('tags', tags).str('arn', arn).msg('Retrieved tags');
+  log.trace('Retrieved tags', {tags, arn});
   return tags;
 }
 
@@ -74,20 +74,16 @@ export async function getSubscriptionFilter(
     (filter) => filter.filterName === props.filterName,
   );
   if (filter) {
-    log
-      .trace()
-      .obj('subscriptionFilter', filter)
-      .msg('Retrieved subscription filter');
+    log.trace('Retrieved subscription filter', {subscriptionFilter: filter});
     return {
       name: filter.filterName!,
       destination: filter.destinationArn!,
     };
   } else {
-    log
-      .trace()
-      .obj('response', response)
-      .str('filterName', props.filterName)
-      .msg('Subscription filter not found');
+    log.trace('Subscription filter not found', {
+      response,
+      filterName: props.filterName,
+    });
     return null;
   }
 }
@@ -134,7 +130,7 @@ export async function createOrUpdateSubscriptionFilter(
     distribution: 'ByLogStream',
   });
   const response = await retryOnConflict(() => client.send(command));
-  log.trace().unknown('response', response).msg('Created subscription filter');
+  log.trace('Created subscription filter', {response});
   return command.input.filterName!;
 }
 
@@ -151,7 +147,7 @@ export async function deleteSubscriptionFilter(
     filterName: props.filterName,
   });
   const response = await retryOnConflict(() => client.send(command));
-  log.trace().unknown('response', response).msg('Deleted subscription filter');
+  log.trace('Deleted subscription filter', {response});
 }
 
 export async function untagResource(
@@ -166,19 +162,13 @@ export async function untagResource(
       }),
     );
 
-    log
-      .trace()
-      .str('arn', arn)
-      .obj('removedTagKeys', tagKeys)
-      .unknown('response', response)
-      .msg('Successfully untagged resource');
+    log.trace('Successfully untagged resource', {
+      arn,
+      removedTagKeys: tagKeys,
+      response,
+    });
   } catch (error) {
-    log
-      .error()
-      .str('arn', arn)
-      .obj('tagKeys', tagKeys)
-      .err(error as Error)
-      .msg('Failed to untag resource');
+    log.error('Failed to untag resource', {arn, tagKeys, err: error as Error});
     throw error;
   }
 }

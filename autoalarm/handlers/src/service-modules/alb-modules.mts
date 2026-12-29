@@ -4,7 +4,7 @@ import {
   ElasticLoadBalancingV2Client,
   LoadBalancerNotFoundException,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import {ALB_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
@@ -14,7 +14,7 @@ import {
 } from '../alarm-configs/utils/index.mjs';
 import type {LoadBalancerIdentifiers, Tag} from '../types/index.mjs';
 
-const log: logging.Logger = logging.getLogger('alb-modules');
+const log = getLogger(['AutoAlarm', 'alb-modules']);
 const region = process.env.AWS_REGION;
 const retryStrategy = new ConfiguredRetryStrategy(20);
 const elbClient: ElasticLoadBalancingV2Client =
@@ -72,11 +72,10 @@ export async function manageInactiveALBAlarms(loadBalancerName: string) {
   try {
     await deleteExistingAlarms('ALB', loadBalancerName, metricConfigs);
   } catch (e) {
-    log
-      .error()
-      .str('function', 'manageInactiveALBAlarms')
-      .err(e)
-      .msg(`Error deleting ALB alarms: ${e}`);
+    log.error('Error deleting ALB alarms', {
+      function: 'manageInactiveALBAlarms',
+      err: e,
+    });
     throw new Error(`Error deleting ALB alarms: ${e}`);
   }
 }
@@ -122,13 +121,12 @@ export async function parseALBEventAndCreateAlarms(event: any): Promise<{
       loadBalancerArn = event.resources[0];
       eventType = 'TagChange';
       tags = event.detail.tags || {};
-      log
-        .info()
-        .str('function', 'parseALBEventAndCreateAlarms')
-        .str('eventType', 'TagChange')
-        .str('loadBalancerArn', loadBalancerArn)
-        .str('changedTags', JSON.stringify(event.detail['changed-tag-keys']))
-        .msg('Processing Tag Change event');
+      log.info('Processing Tag Change event', {
+        function: 'parseALBEventAndCreateAlarms',
+        eventType: 'TagChange',
+        loadBalancerArn,
+        changedTags: JSON.stringify(event.detail['changed-tag-keys']),
+      });
       break;
 
     case 'AWS API Call via CloudTrail':
@@ -137,63 +135,58 @@ export async function parseALBEventAndCreateAlarms(event: any): Promise<{
           loadBalancerArn =
             event.detail.responseElements?.loadBalancers?.[0]?.loadBalancerArn;
           eventType = 'Create';
-          log
-            .info()
-            .str('function', 'parseALBEventAndCreateAlarms')
-            .str('eventType', 'Create')
-            .str('loadBalancerArn', loadBalancerArn)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing CreateLoadBalancer event');
+          log.info('Processing CreateLoadBalancer event', {
+            function: 'parseALBEventAndCreateAlarms',
+            eventType: 'Create',
+            loadBalancerArn,
+            requestId: event.detail.requestID,
+          });
           if (!loadBalancerArn) {
-            log
-              .warn()
-              .str('function', 'parseALBEventAndCreateAlarms')
-              .str('eventType', 'Create')
-              .msg('LoadBalancerArn not found in CreateLoadBalancer event');
+            log.warn('LoadBalancerArn not found in CreateLoadBalancer event', {
+              function: 'parseALBEventAndCreateAlarms',
+              eventType: 'Create',
+            });
           }
           break;
 
         case 'DeleteLoadBalancer':
           loadBalancerArn = event.detail.requestParameters?.loadBalancerArn;
           eventType = 'Delete';
-          log
-            .info()
-            .str('function', 'parseALBEventAndCreateAlarms')
-            .str('eventType', 'Delete')
-            .str('loadBalancerArn', loadBalancerArn)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing DeleteLoadBalancer event');
+          log.info('Processing DeleteLoadBalancer event', {
+            function: 'parseALBEventAndCreateAlarms',
+            eventType: 'Delete',
+            loadBalancerArn,
+            requestId: event.detail.requestID,
+          });
           break;
 
         default:
-          log
-            .warn()
-            .str('function', 'parseALBEventAndCreateAlarms')
-            .str('eventName', event.detail.eventName)
-            .str('requestId', event.detail.requestID)
-            .msg('Unexpected CloudTrail event type');
+          log.warn('Unexpected CloudTrail event type', {
+            function: 'parseALBEventAndCreateAlarms',
+            eventName: event.detail.eventName,
+            requestId: event.detail.requestID,
+          });
       }
       break;
 
     default:
-      log
-        .warn()
-        .str('function', 'parseALBEventAndCreateAlarms')
-        .str('detail-type', event['detail-type'])
-        .msg('Unexpected event type');
+      log.warn('Unexpected event type', {
+        function: 'parseALBEventAndCreateAlarms',
+        'detail-type': event['detail-type'],
+      });
   }
 
   const loadBalancer = extractAlbNameFromArn(loadBalancerArn);
   if (loadBalancer.LBType === null || loadBalancer.LBName === null) {
-    log
-      .warn()
-      .str('function', 'parseALBEventAndCreateAlarms')
-      .str('loadBalancerArn', loadBalancerArn)
-      .obj('Load Balancer Identifiers', loadBalancer)
-      .msg(
-        'Unable to extract an application or network load balancer name from the event. ' +
-          'This is likely a Classic or Gateway load balancer which AutoAlarm does not support. Skipping processing.',
-      );
+    log.warn(
+      'Unable to extract an application or network load balancer name from the event. ' +
+        'This is likely a Classic or Gateway load balancer which AutoAlarm does not support. Skipping processing.',
+      {
+        function: 'parseALBEventAndCreateAlarms',
+        loadBalancerArn,
+        'Load Balancer Identifiers': loadBalancer,
+      },
+    );
     // return early to avoid processing unsupported load balancers
     return;
   }
@@ -204,14 +197,14 @@ export async function parseALBEventAndCreateAlarms(event: any): Promise<{
    * gracefully logging a warning for now if a network load balancer has been tagged.
    */
   if (loadBalancer.LBType.includes('net')) {
-    log
-      .warn()
-      .str('function', 'parseALBEventAndCreateAlarms')
-      .str('loadBalancerArn', loadBalancerArn)
-      .obj('Load Balancer Identifiers', loadBalancer)
-      .msg(
-        'Network Load Balancer detected. Skipping processing. Network Load Balancer support is not yet available.',
-      );
+    log.warn(
+      'Network Load Balancer detected. Skipping processing. Network Load Balancer support is not yet available.',
+      {
+        function: 'parseALBEventAndCreateAlarms',
+        loadBalancerArn,
+        'Load Balancer Identifiers': loadBalancer,
+      },
+    );
     // return early to avoid processing network load balancers
     return;
   }
@@ -222,29 +215,26 @@ export async function parseALBEventAndCreateAlarms(event: any): Promise<{
     tags = await fetchALBTags(loadBalancerArn);
   }
 
-  log
-    .info()
-    .str('function', 'parseALBEventAndCreateAlarms')
-    .str('loadBalancerArn', loadBalancerArn)
-    .str('eventType', eventType)
-    .msg('starting to process ALB tags and alarm management');
+  log.info('starting to process ALB tags and alarm management', {
+    function: 'parseALBEventAndCreateAlarms',
+    loadBalancerArn,
+    eventType,
+  });
 
   if (
     loadBalancerArn &&
     (eventType === 'Create' || eventType === 'TagChange')
   ) {
-    log
-      .info()
-      .str('function', 'parseALBEventAndCreateAlarms')
-      .str('loadBalancerArn', loadBalancerArn)
-      .msg('Starting to manage ALB alarms');
+    log.info('Starting to manage ALB alarms', {
+      function: 'parseALBEventAndCreateAlarms',
+      loadBalancerArn,
+    });
     await manageALBAlarms(loadBalancer.LBName, tags);
   } else if (eventType === 'Delete') {
-    log
-      .info()
-      .str('function', 'parseALBEventAndCreateAlarms')
-      .str('loadBalancerArn', loadBalancerArn)
-      .msg('Starting to manage inactive ALB alarms');
+    log.info('Starting to manage inactive ALB alarms', {
+      function: 'parseALBEventAndCreateAlarms',
+      loadBalancerArn,
+    });
     await manageInactiveALBAlarms(loadBalancer.LBName);
   }
 

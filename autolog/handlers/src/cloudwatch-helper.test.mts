@@ -4,7 +4,6 @@ import {
   ListTagsForResourceCommand,
   PutSubscriptionFilterCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
-import * as logging from '@nr1e/logging';
 import {mockClient} from 'aws-sdk-client-mock';
 import {
   afterEach,
@@ -22,13 +21,6 @@ import {
 } from './cloudwatch-helper.mjs';
 
 const cwLogsMock = mockClient(CloudWatchLogsClient);
-
-// In production this module is only ever invoked from main-handler.mts,
-// which initializes the logger first — replicate that here so getLogger()
-// doesn't throw on first use.
-beforeAll(async () => {
-  await logging.initialize({svc: 'AutoLog', name: 'test'});
-});
 
 beforeEach(() => {
   cwLogsMock.reset();

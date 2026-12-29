@@ -1,5 +1,5 @@
 import {ListQueueTagsCommand, SQSClient} from '@aws-sdk/client-sqs';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import {SQS_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
@@ -9,7 +9,7 @@ import {
 } from '../alarm-configs/utils/index.mjs';
 import type {Tag} from '../types/index.mjs';
 
-const log: logging.Logger = logging.getLogger('sqs-modules');
+const log = getLogger(['AutoAlarm', 'sqs-modules']);
 const region = process.env.AWS_REGION;
 const retryStrategy = new ConfiguredRetryStrategy(20);
 const sqsClient: SQSClient = new SQSClient({
@@ -45,32 +45,29 @@ export async function manageInactiveSQSAlarms(queueUrl: string) {
   try {
     await deleteExistingAlarms('SQS', queueName, metricConfigs);
   } catch (e) {
-    log
-      .error()
-      .str('function', 'manageInactiveSQSAlarms')
-      .err(e)
-      .msg(`Error deleting SQS alarms: ${e}`);
+    log.error('Error deleting SQS alarms', {
+      function: 'manageInactiveSQSAlarms',
+      err: e,
+    });
     throw new Error(`Error deleting SQS alarms: ${e}`);
   }
 }
 
 function extractQueueName(queueUrl: string): string {
   if (!queueUrl) {
-    log
-      .error()
-      .str('function', 'extractQueueName')
-      .str('queueUrl', queueUrl ? queueUrl : 'undefined')
-      .msg('Invalid queue URL: Queue name not found');
+    log.error('Invalid queue URL: Queue name not found', {
+      function: 'extractQueueName',
+      queueUrl: queueUrl ? queueUrl : 'undefined',
+    });
     throw new Error('Invalid queue URL: Queue name not found');
   }
   const parts = queueUrl.split('/');
-  log
-    .debug()
-    .str('function', 'extractQueueName')
-    .str('queueUrl', queueUrl)
-    .str('parts', JSON.stringify(parts))
-    .str('queueName', parts.at(-1)!)
-    .msg('Extracted queue name');
+  log.debug('Extracted queue name', {
+    function: 'extractQueueName',
+    queueUrl,
+    parts: JSON.stringify(parts),
+    queueName: parts.at(-1)!,
+  });
   return parts.at(-1)!;
 }
 
@@ -89,13 +86,12 @@ export async function parseSQSEventAndCreateAlarms(event: any): Promise<{
         case 'CreateQueue': {
           queueUrl = event.detail.responseElements?.queueUrl;
           eventType = 'Create';
-          log
-            .info()
-            .str('function', 'parseSQSEventAndCreateAlarms')
-            .str('eventType', 'Create')
-            .str('queueUrl', queueUrl)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing CreateQueue event');
+          log.info('Processing CreateQueue event', {
+            function: 'parseSQSEventAndCreateAlarms',
+            eventType: 'Create',
+            queueUrl,
+            requestId: event.detail.requestID,
+          });
 
           /**
            * TODO: Hot fix to prevent work when a queue is created without autoalarm:enabled, true
@@ -107,29 +103,27 @@ export async function parseSQSEventAndCreateAlarms(event: any): Promise<{
             !eventTags['autoalarm:enabled'] ||
             eventTags['autoalarm:enabled'] !== 'true'
           ) {
-            log
-              .warn()
-              .str('function', 'parseSQSEventAndCreateAlarms')
-              .obj('tags', event.detail.requestParameters)
-              .msg(
-                'sqs queue created without autoalarm:enabled tag, skipping alarm management',
-              );
+            log.warn(
+              'sqs queue created without autoalarm:enabled tag, skipping alarm management',
+              {
+                function: 'parseSQSEventAndCreateAlarms',
+                tags: event.detail.requestParameters,
+              },
+            );
             return; // Skip alarm management if tag is not present
           }
           if (queueUrl) {
             tags = await fetchSQSTags(queueUrl);
-            log
-              .info()
-              .str('function', 'parseSQSEventAndCreateAlarms')
-              .str('queueUrl', queueUrl)
-              .str('tags', JSON.stringify(tags))
-              .msg('Fetched tags for new SQS queue');
+            log.info('Fetched tags for new SQS queue', {
+              function: 'parseSQSEventAndCreateAlarms',
+              queueUrl,
+              tags: JSON.stringify(tags),
+            });
           } else {
-            log
-              .error()
-              .str('function', 'parseSQSEventAndCreateAlarms')
-              .str('eventType', 'Create')
-              .msg('QueueUrl not found in CreateQueue event');
+            log.error('QueueUrl not found in CreateQueue event', {
+              function: 'parseSQSEventAndCreateAlarms',
+              eventType: 'Create',
+            });
             throw new Error('QueueUrl not found in CreateQueue event');
           }
           break;
@@ -138,39 +132,35 @@ export async function parseSQSEventAndCreateAlarms(event: any): Promise<{
         case 'DeleteQueue':
           queueUrl = event.detail.requestParameters?.queueUrl;
           eventType = 'Delete';
-          log
-            .info()
-            .str('function', 'parseSQSEventAndCreateAlarms')
-            .str('eventType', 'Delete')
-            .str('queueUrl', queueUrl)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing DeleteQueue event');
+          log.info('Processing DeleteQueue event', {
+            function: 'parseSQSEventAndCreateAlarms',
+            eventType: 'Delete',
+            queueUrl,
+            requestId: event.detail.requestID,
+          });
           break;
 
         case 'TagQueue':
           eventType = 'TagChange';
           queueUrl = event.detail.requestParameters?.queueUrl;
-          log
-            .info()
-            .str('function', 'parseSQSEventAndCreateAlarms')
-            .str('eventType', 'TagQueue')
-            .str('queueUrl', queueUrl)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing TagQueue event');
+          log.info('Processing TagQueue event', {
+            function: 'parseSQSEventAndCreateAlarms',
+            eventType: 'TagQueue',
+            queueUrl,
+            requestId: event.detail.requestID,
+          });
           if (queueUrl) {
             tags = await fetchSQSTags(queueUrl);
-            log
-              .info()
-              .str('function', 'parseSQSEventAndCreateAlarms')
-              .str('queueUrl', queueUrl)
-              .str('tags', JSON.stringify(tags))
-              .msg('Fetched tags for new SQS queue');
+            log.info('Fetched tags for new SQS queue', {
+              function: 'parseSQSEventAndCreateAlarms',
+              queueUrl,
+              tags: JSON.stringify(tags),
+            });
           } else {
-            log
-              .error()
-              .str('function', 'parseSQSEventAndCreateAlarms')
-              .str('eventType', 'TagQueue')
-              .msg('QueueUrl not found in TagQueue event');
+            log.error('QueueUrl not found in TagQueue event', {
+              function: 'parseSQSEventAndCreateAlarms',
+              eventType: 'TagQueue',
+            });
             throw new Error('Queue not found in TagQueue event');
           }
           break;
@@ -178,80 +168,71 @@ export async function parseSQSEventAndCreateAlarms(event: any): Promise<{
         case 'UntagQueue':
           eventType = 'TagChange';
           queueUrl = event.detail.requestParameters?.queueUrl;
-          log
-            .info()
-            .str('function', 'parseSQSEventAndCreateAlarms')
-            .str('eventType', 'UntagQueue')
-            .str('queueUrl', queueUrl)
-            .msg('Processing UntagQueue event');
+          log.info('Processing UntagQueue event', {
+            function: 'parseSQSEventAndCreateAlarms',
+            eventType: 'UntagQueue',
+            queueUrl,
+          });
           if (queueUrl) {
             tags = await fetchSQSTags(queueUrl);
-            log
-              .info()
-              .str('function', 'parseSQSEventAndCreateAlarms')
-              .str('queueUrl', queueUrl)
-              .str('tags', JSON.stringify(tags))
-              .msg('Fetched tags for new SQS queue');
+            log.info('Fetched tags for new SQS queue', {
+              function: 'parseSQSEventAndCreateAlarms',
+              queueUrl,
+              tags: JSON.stringify(tags),
+            });
           } else {
-            log
-              .error()
-              .str('function', 'parseSQSEventAndCreateAlarms')
-              .str('eventType', 'UnTagQueue')
-              .msg('QueueUrl not found in TagQueue event');
+            log.error('QueueUrl not found in TagQueue event', {
+              function: 'parseSQSEventAndCreateAlarms',
+              eventType: 'UnTagQueue',
+            });
             throw new Error('Queue not found in TagQueue event');
           }
           break;
 
         default:
-          log
-            .error()
-            .str('function', 'parseSQSEventAndCreateAlarms')
-            .str('eventName', event.detail.eventName)
-            .str('requestId', event.detail.requestID)
-            .msg('Unexpected CloudTrail event type');
+          log.error('Unexpected CloudTrail event type', {
+            function: 'parseSQSEventAndCreateAlarms',
+            eventName: event.detail.eventName,
+            requestId: event.detail.requestID,
+          });
           throw new Error('Unexpected CloudTrail event type');
       }
       break;
 
     default:
-      log
-        .error()
-        .str('function', 'parseSQSEventAndCreateAlarms')
-        .str('detail-type', event['detail-type'])
-        .msg('Unexpected event type');
+      log.error('Unexpected event type', {
+        function: 'parseSQSEventAndCreateAlarms',
+        'detail-type': event['detail-type'],
+      });
       throw new Error('Unexpected event type');
   }
 
   const queueName = extractQueueName(queueUrl);
   if (!queueName) {
-    log
-      .error()
-      .str('function', 'parseSQSEventAndCreateAlarms')
-      .str('queueUrl', queueUrl)
-      .msg('Extracted queue name is empty');
+    log.error('Extracted queue name is empty', {
+      function: 'parseSQSEventAndCreateAlarms',
+      queueUrl,
+    });
     throw new Error('Extracted queue name is empty');
   }
 
-  log
-    .info()
-    .str('function', 'parseSQSEventAndCreateAlarms')
-    .str('queueUrl', queueUrl)
-    .str('eventType', eventType)
-    .msg('Finished processing SQS event');
+  log.info('Finished processing SQS event', {
+    function: 'parseSQSEventAndCreateAlarms',
+    queueUrl,
+    eventType,
+  });
 
   if (queueUrl && (eventType === 'Create' || eventType === 'TagChange')) {
-    log
-      .info()
-      .str('function', 'parseSQSEventAndCreateAlarms')
-      .str('queueUrl', queueUrl)
-      .msg('Starting to manage SQS alarms');
+    log.info('Starting to manage SQS alarms', {
+      function: 'parseSQSEventAndCreateAlarms',
+      queueUrl,
+    });
     await manageSQSAlarms(queueName, tags);
   } else if (eventType === 'Delete') {
-    log
-      .info()
-      .str('function', 'parseSQSEventAndCreateAlarms')
-      .str('queueUrl', queueUrl)
-      .msg('Starting to manage inactive SQS alarms');
+    log.info('Starting to manage inactive SQS alarms', {
+      function: 'parseSQSEventAndCreateAlarms',
+      queueUrl,
+    });
     await manageInactiveSQSAlarms(queueUrl);
   }
 

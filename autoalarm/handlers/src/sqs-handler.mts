@@ -3,20 +3,16 @@ import {
   type SendMessageCommandInput,
   SQSClient,
 } from '@aws-sdk/client-sqs';
-import * as logging from '@nr1e/logging';
+import {getLogger, initialize} from '@nr1e/logging';
 import type {Handler, SQSBatchResponse, SQSEvent, SQSRecord} from 'aws-lambda';
 import * as crypto from 'crypto';
+import {parseLogLevel} from './log-level.js';
 
 // Initialize logging
-const level = process.env.LOG_LEVEL || 'info';
-if (!logging.isLevel(level)) {
-  throw new Error(`Invalid log level: ${level}`);
-}
-const log = logging.initialize({
-  svc: 'AutoAlarm',
-  name: 'sqs-handler',
-  level,
+const loggingInit = initialize({
+  level: parseLogLevel(process.env.LOG_LEVEL || 'info'),
 });
+const log = getLogger(['AutoAlarm', 'sqs-handler']);
 
 // Initialize SQS client
 const sqsClient = new SQSClient({region: process.env.AWS_REGION});
@@ -34,7 +30,7 @@ if (!targetQueueUrl) {
 async function processRecord(record: SQSRecord): Promise<boolean> {
   try {
     // Log the message being processed
-    log.info().str('messageId', record.messageId).msg('Processing message');
+    log.info('Processing message', {messageId: record.messageId});
 
     // Create a hash of the message body to use as a unique identifier
     const messageHash = crypto
@@ -66,12 +62,11 @@ async function processRecord(record: SQSRecord): Promise<boolean> {
       : `${originalMessageGroupId}-${messageHash}`;
 
     // Log routing details
-    log
-      .debug()
-      .str('messageId', record.messageId)
-      .str('targetQueue', targetQueueUrl)
-      .str('messageGroupId', messageGroupId)
-      .msg('Routing message to target FIFO queue');
+    log.debug('Routing message to target FIFO queue', {
+      messageId: record.messageId,
+      targetQueue: targetQueueUrl,
+      messageGroupId,
+    });
 
     // Prepare the message to send to the target queue
     const sendParams: SendMessageCommandInput = {
@@ -84,21 +79,19 @@ async function processRecord(record: SQSRecord): Promise<boolean> {
     const response = await sqsClient.send(new SendMessageCommand(sendParams));
 
     // Log success
-    log
-      .info()
-      .str('messageId', record.messageId)
-      .str('newMessageId', response.MessageId || 'unknown')
-      .str('messageGroupId', messageGroupId)
-      .msg('Successfully routed message to target FIFO queue');
+    log.info('Successfully routed message to target FIFO queue', {
+      messageId: record.messageId,
+      newMessageId: response.MessageId || 'unknown',
+      messageGroupId,
+    });
 
     return true;
   } catch (error) {
     // Log error
-    log
-      .error()
-      .str('messageId', record.messageId)
-      .err(error)
-      .msg('Error processing message');
+    log.error('Error processing message', {
+      messageId: record.messageId,
+      err: error,
+    });
 
     return false;
   }
@@ -108,11 +101,12 @@ async function processRecord(record: SQSRecord): Promise<boolean> {
 export const handler: Handler = async (
   event: SQSEvent,
 ): Promise<void | SQSBatchResponse> => {
-  log
-    .trace()
-    .obj('event', event)
-    .num('recordCount', event.Records.length)
-    .msg('Received SQS event batch');
+  await loggingInit;
+
+  log.trace('Received SQS event batch', {
+    event,
+    recordCount: event.Records.length,
+  });
 
   const batchItemFailures: {itemIdentifier: string}[] = [];
 
@@ -124,20 +118,18 @@ export const handler: Handler = async (
       if (!success) {
         // If processing failed, add to failures list
         batchItemFailures.push({itemIdentifier: record.messageId});
-        log
-          .warn()
-          .str('messageId', record.messageId)
-          .msg('Adding message to batch item failures');
+        log.warn('Adding message to batch item failures', {
+          messageId: record.messageId,
+        });
       }
     }),
   );
 
   // Return report of failed messages
-  log
-    .info()
-    .num('processedCount', event.Records.length)
-    .num('failureCount', batchItemFailures.length)
-    .msg('Completed processing message batch');
+  log.info('Completed processing message batch', {
+    processedCount: event.Records.length,
+    failureCount: batchItemFailures.length,
+  });
 
   return {batchItemFailures};
 };

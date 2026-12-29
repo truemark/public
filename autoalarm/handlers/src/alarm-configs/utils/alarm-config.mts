@@ -1,5 +1,5 @@
 import {ComparisonOperator} from '@aws-sdk/client-cloudwatch';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {TreatMissingData} from 'aws-cdk-lib/aws-cloudwatch';
 import {safeParse} from 'valibot';
 import type {
@@ -13,16 +13,7 @@ import {
   standardStatSchema,
 } from './valibot-schemas.mjs';
 
-// Initialize logging
-const level = process.env.LOG_LEVEL || 'info';
-if (!logging.isLevel(level)) {
-  throw new Error(`Invalid log level: ${level}`);
-}
-const log = logging.initialize({
-  svc: 'AutoAlarm',
-  name: 'alarm-config',
-  level,
-});
+const log = getLogger(['AutoAlarm', 'alarm-config']);
 
 export function metricAlarmOptionsToString(value: MetricAlarmOptions): string {
   return (
@@ -76,14 +67,14 @@ function parseIntegerOption(value: string, defaultValue: number): number {
   }
 
   if (!Number.isInteger(parsedValue) || parsedValue <= 0) {
-    log
-      .warn()
-      .str('Function', 'parseIntegerOption')
-      .str('Input', value)
-      .num('DefaultValue', defaultValue)
-      .msg(
-        'Value is not a positive integer. Falling back to the default value.',
-      );
+    log.warn(
+      'Value is not a positive integer. Falling back to the default value.',
+      {
+        Function: 'parseIntegerOption',
+        Input: value,
+        DefaultValue: defaultValue,
+      },
+    );
     return defaultValue;
   }
 
@@ -125,14 +116,13 @@ export function parseStatisticOption(
   const match = statVariants.find((v) => {
     const result = safeParse(v.schema, v.value as string);
     if (!result.success) {
-      log
-        .warn()
-        .str('Function', 'parseStatisticOption')
-        .str('Input', exp)
-        .str('CoercedValue', v.value)
-        .obj('ValibotError', result.issues)
-        .obj('ValibotResult', result.output as object)
-        .msg('Valibot Validation Failed');
+      log.warn('Valibot Validation Failed', {
+        Function: 'parseStatisticOption',
+        Input: exp,
+        CoercedValue: v.value,
+        ValibotError: result.issues,
+        ValibotResult: result.output as object,
+      });
       return false;
     }
     return true;

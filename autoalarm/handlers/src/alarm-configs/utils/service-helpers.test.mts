@@ -1,4 +1,3 @@
-import * as logging from '@nr1e/logging';
 import {describe, expect, test} from 'vitest';
 import {SQS_CONFIGS} from '../_index.mjs';
 import {buildExpectedAlarmNames} from './alarm-tools.mjs';
@@ -197,9 +196,6 @@ describe('findArnInEvent', () => {
 });
 
 describe('fetchResourceTags', () => {
-  // service-helpers only gets a child logger; a handler initializes the root.
-  logging.initialize({svc: 'AutoAlarm', name: 'test', level: 'fatal'});
-
   test('rejects when the tag lookup fails', async () => {
     // An empty tag set here would read as "autoalarm:enabled is absent", and
     // the caller would delete the alarms or skip creating them.

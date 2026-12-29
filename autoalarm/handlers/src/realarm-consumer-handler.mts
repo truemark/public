@@ -2,7 +2,7 @@ import {
   CloudWatchClient,
   SetAlarmStateCommand,
 } from '@aws-sdk/client-cloudwatch';
-import * as logging from '@nr1e/logging';
+import {getLogger, initialize} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import type {
   SQSBatchItemFailure,
@@ -11,6 +11,7 @@ import type {
   SQSHandler,
   SQSRecord,
 } from 'aws-lambda';
+import {parseLogLevel} from './log-level.js';
 
 // Retry up to 5 times with linear backoff (100ms + 1s per attempt) instead of
 // hammering the API with constant-delay retries.
@@ -24,15 +25,10 @@ const cloudwatch = new CloudWatchClient({
 });
 
 // Set up logging configuration with fallback to 'info' level
-const level = process.env.LOG_LEVEL || 'info';
-if (!logging.isLevel(level)) {
-  throw new Error(`Invalid log level: ${level}`);
-}
-const log = logging.initialize({
-  svc: 'AutoAlarm',
-  name: 'realarm-consumer',
-  level,
+const loggingInit = initialize({
+  level: parseLogLevel(process.env.LOG_LEVEL || 'info'),
 });
+const log = getLogger(['AutoAlarm', 'realarm-consumer']);
 
 // Constants for rate limiting and retries
 const DELAY_BETWEEN_OPERATIONS = 200;
@@ -97,31 +93,28 @@ function resetMetrics() {
 
 function logMetricsSummary() {
   const duration = Date.now() - metrics.startTime;
-  log
-    .info()
-    .str('function', 'logMetricsSummary')
-    .num('totalApiCalls', metrics.totalCalls)
-    .num('throttlingErrors', metrics.throttlingErrors)
-    .num('totalErrors', metrics.totalErrors)
-    .num('durationMs', duration)
-    .num(
-      'callsPerSecond',
-      (metrics.totalCalls / (duration / 1000)).toFixed(2) as unknown as number,
-    )
-    .msg('API call metrics summary');
+  log.info('API call metrics summary', {
+    function: 'logMetricsSummary',
+    totalApiCalls: metrics.totalCalls,
+    throttlingErrors: metrics.throttlingErrors,
+    totalErrors: metrics.totalErrors,
+    durationMs: duration,
+    callsPerSecond: (metrics.totalCalls / (duration / 1000)).toFixed(
+      2,
+    ) as unknown as number,
+  });
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function validateAlarm(alarm: AlarmMessage): boolean {
   // Log all actions for this alarm
-  log
-    .info()
-    .str('function', 'validateAlarm')
-    .str('alarmName', alarm.alarmName)
-    .num('actionCount', alarm.alarmActions.length)
-    .str('actions', JSON.stringify(alarm.alarmActions))
-    .msg('Alarm actions found');
+  log.info('Alarm actions found', {
+    function: 'validateAlarm',
+    alarmName: alarm.alarmName,
+    actionCount: alarm.alarmActions.length,
+    actions: JSON.stringify(alarm.alarmActions),
+  });
 
   // If there are autoscaling actions, log them specifically.
   // Match on the ARN service segment (arn:aws:<service>:...) rather than a
@@ -134,13 +127,12 @@ function validateAlarm(alarm: AlarmMessage): boolean {
     return service === 'autoscaling' || service === 'application-autoscaling';
   });
   if (autoscalingActions.length > 0) {
-    log
-      .info()
-      .str('function', 'validateAlarm')
-      .str('alarmName', alarm.alarmName)
-      .num('autoscalingActionCount', autoscalingActions.length)
-      .str('autoscalingActions', JSON.stringify(autoscalingActions))
-      .msg('Autoscaling actions found - alarm will be excluded');
+    log.info('Autoscaling actions found - alarm will be excluded', {
+      function: 'validateAlarm',
+      alarmName: alarm.alarmName,
+      autoscalingActionCount: autoscalingActions.length,
+      autoscalingActions: JSON.stringify(autoscalingActions),
+    });
   }
 
   // Tag-derived facts are resolved by the producer and embedded in the
@@ -156,23 +148,19 @@ function validateAlarm(alarm: AlarmMessage): boolean {
   const hasAutoScalingAction = autoscalingActions.length > 0;
 
   // Log the validation decision with all criteria
-  log
-    .info()
-    .str('function', 'validateAlarm')
-    .str('alarmName', alarm.alarmName)
-    .str('autoalarm:re-alarm-enabled', reAlarmDisabled ? 'false' : 'true')
-    .str('reAlarmOverrideTag', String(reAlarmOverrideTag))
-    .str('hasAutoScalingAction', String(hasAutoScalingAction))
-    .str('isOverride', String(alarm.isOverride))
-    .str(
-      'isValid',
-      String(
-        !reAlarmDisabled &&
-          !hasAutoScalingAction &&
-          reAlarmOverrideTag === Boolean(alarm.isOverride),
-      ),
-    )
-    .msg('Alarm validation result');
+  log.info('Alarm validation result', {
+    function: 'validateAlarm',
+    alarmName: alarm.alarmName,
+    'autoalarm:re-alarm-enabled': reAlarmDisabled ? 'false' : 'true',
+    reAlarmOverrideTag: String(reAlarmOverrideTag),
+    hasAutoScalingAction: String(hasAutoScalingAction),
+    isOverride: String(alarm.isOverride),
+    isValid: String(
+      !reAlarmDisabled &&
+        !hasAutoScalingAction &&
+        reAlarmOverrideTag === Boolean(alarm.isOverride),
+    ),
+  });
 
   return (
     !reAlarmDisabled &&
@@ -199,24 +187,22 @@ async function resetAlarmState(
       }),
     );
 
-    log
-      .info()
-      .str('function', 'resetAlarmState')
-      .str('alarmName', alarmName)
-      .str('isOverride', String(isOverride))
-      .msg(`Successfully reset alarm: ${alarmName}`);
+    log.info('Successfully reset alarm: {alarmName}', {
+      function: 'resetAlarmState',
+      alarmName,
+      isOverride: String(isOverride),
+    });
   } catch (error) {
     metrics.totalErrors++;
     if (isThrottlingError(error)) {
       metrics.throttlingErrors++;
     }
 
-    log
-      .fatal()
-      .str('function', 'resetAlarmState')
-      .str('alarmName', alarmName)
-      .str('error', String(error))
-      .msg(`Failed to reset alarm: ${alarmName}`);
+    log.fatal('Failed to reset alarm: {alarmName}', {
+      function: 'resetAlarmState',
+      alarmName,
+      error: String(error),
+    });
     throw error;
   }
 }
@@ -241,40 +227,36 @@ async function processAlarm(message: AlarmMessage): Promise<void> {
         // Now our throttling adjustment will work properly
         if (throttleCount > 0) {
           currentDelay = Math.min(currentDelay * BACKOFF_MULTIPLIER, 2000);
-          log
-            .warn()
-            .str('function', 'processAlarm')
-            .str('alarmName', message.alarmName)
-            .num('throttleCount', throttleCount)
-            .num('newDelay', currentDelay)
-            .msg('Increasing delay due to throttling');
+          log.warn('Increasing delay due to throttling', {
+            function: 'processAlarm',
+            alarmName: message.alarmName,
+            throttleCount,
+            newDelay: currentDelay,
+          });
         } else if (processingTime < currentDelay / 2) {
           currentDelay = Math.max(
             currentDelay / BACKOFF_MULTIPLIER,
             DELAY_BETWEEN_OPERATIONS,
           );
-          log
-            .info()
-            .str('function', 'processAlarm')
-            .str('alarmName', message.alarmName)
-            .num('processingTime', processingTime)
-            .num('newDelay', currentDelay)
-            .msg('Decreasing delay due to good performance');
+          log.info('Decreasing delay due to good performance', {
+            function: 'processAlarm',
+            alarmName: message.alarmName,
+            processingTime,
+            newDelay: currentDelay,
+          });
         }
 
-        log
-          .info()
-          .str('function', 'processAlarm')
-          .str('alarmName', message.alarmName)
-          .str('finalDelay', String(currentDelay))
-          .num('totalThrottleCount', throttleCount)
-          .msg('Successfully processed alarm');
+        log.info('Successfully processed alarm', {
+          function: 'processAlarm',
+          alarmName: message.alarmName,
+          finalDelay: String(currentDelay),
+          totalThrottleCount: throttleCount,
+        });
       } else {
-        log
-          .info()
-          .str('function', 'processAlarm')
-          .str('alarmName', message.alarmName)
-          .msg('Alarm validation failed, skipping');
+        log.info('Alarm validation failed, skipping', {
+          function: 'processAlarm',
+          alarmName: message.alarmName,
+        });
       }
 
       await delay(currentDelay);
@@ -283,25 +265,23 @@ async function processAlarm(message: AlarmMessage): Promise<void> {
       if (isThrottlingError(error)) {
         throttleCount++;
         currentDelay = Math.min(currentDelay * BACKOFF_MULTIPLIER, 2000);
-        log
-          .warn()
-          .str('function', 'processAlarm')
-          .str('alarmName', message.alarmName)
-          .num('throttleCount', throttleCount)
-          .num('newDelay', currentDelay)
-          .str('error', String(error))
-          .msg('Increasing delay due to throttling error');
+        log.warn('Increasing delay due to throttling error', {
+          function: 'processAlarm',
+          alarmName: message.alarmName,
+          throttleCount,
+          newDelay: currentDelay,
+          error: String(error),
+        });
       }
       throw error; // Re-throw to be handled by outer catch
     }
   } catch (error) {
     // Handle all errors
-    log
-      .error()
-      .str('function', 'processAlarm')
-      .str('alarmName', message.alarmName)
-      .str('error', String(error))
-      .msg('Failed to process alarm');
+    log.error('Failed to process alarm', {
+      function: 'processAlarm',
+      alarmName: message.alarmName,
+      error: String(error),
+    });
     throw error;
   }
 }
@@ -309,11 +289,12 @@ async function processAlarm(message: AlarmMessage): Promise<void> {
 export const handler: SQSHandler = async (
   event: SQSEvent,
 ): Promise<SQSBatchResponse> => {
-  log
-    .trace()
-    .str('function', 'handler')
-    .num('recordCount', event.Records.length)
-    .msg('Processing SQS event');
+  await loggingInit;
+
+  log.trace('Processing SQS event', {
+    function: 'handler',
+    recordCount: event.Records.length,
+  });
 
   resetMetrics();
 
@@ -329,19 +310,17 @@ export const handler: SQSHandler = async (
     try {
       // Check if the record body contains an error message
       if (record.body && record.body.includes('errorMessage')) {
-        log
-          .warn()
-          .str('messageId', record.messageId)
-          .msg('Error message found in record body');
+        log.warn('Error message found in record body', {
+          messageId: record.messageId,
+        });
         return [];
       }
       return [{record, message: JSON.parse(record.body) as AlarmMessage}];
     } catch (error) {
-      log
-        .error()
-        .str('messageId', record.messageId)
-        .str('error', String(error))
-        .msg('Error parsing record body');
+      log.error('Error parsing record body', {
+        messageId: record.messageId,
+        error: String(error),
+      });
       batchItemFailures.push({itemIdentifier: record.messageId});
       batchItemBodies.push(record);
       return [];
@@ -373,26 +352,23 @@ export const handler: SQSHandler = async (
     logMetricsSummary();
 
     if (failures.length > 0) {
-      log
-        .error()
-        .str('function', 'handler')
-        .num('failureCount', failures.length)
-        .num('successCount', processingResults.length - failures.length)
-        .msg('Some alarms failed to process');
+      log.error('Some alarms failed to process', {
+        function: 'handler',
+        failureCount: failures.length,
+        successCount: processingResults.length - failures.length,
+      });
       // No longer throw error here
     }
 
-    log
-      .info()
-      .str('function', 'handler')
-      .num('processedAlarms', processingResults.length)
-      .msg('Successfully processed all alarms');
+    log.info('Successfully processed all alarms', {
+      function: 'handler',
+      processedAlarms: processingResults.length,
+    });
   } catch (error) {
-    log
-      .error()
-      .str('function', 'handler')
-      .str('error', String(error))
-      .msg('Failed to process SQS event');
+    log.error('Failed to process SQS event', {
+      function: 'handler',
+      error: String(error),
+    });
 
     // Instead of throwing, mark all remaining records as failed
     for (const record of event.Records) {
@@ -406,16 +382,12 @@ export const handler: SQSHandler = async (
   }
 
   if (batchItemFailures.length > 0) {
-    log
-      .info()
-      .str('function', 'handler')
-      .num('failedItems', batchItemFailures.length)
-      .obj(
-        'failedItemIds',
-        batchItemFailures.map((f) => f.itemIdentifier),
-      )
-      .obj('failedItemBodies', batchItemBodies)
-      .msg('Reporting failed items for partial batch processing');
+    log.info('Reporting failed items for partial batch processing', {
+      function: 'handler',
+      failedItems: batchItemFailures.length,
+      failedItemIds: batchItemFailures.map((f) => f.itemIdentifier),
+      failedItemBodies: batchItemBodies,
+    });
   }
 
   // Return the batch item failures

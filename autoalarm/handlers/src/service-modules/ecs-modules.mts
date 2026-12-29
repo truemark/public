@@ -1,5 +1,5 @@
 import {ECSClient, ListTagsForResourceCommand} from '@aws-sdk/client-ecs';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import type {SQSRecord} from 'aws-lambda';
 import {ECS_CONFIGS} from '../alarm-configs/_index.mjs';
@@ -12,7 +12,7 @@ import {
 import type {Tag} from '../types/index.mjs';
 import type {Dimension} from '../types/module-types.mjs';
 
-const log: logging.Logger = logging.getLogger('ecs-modules');
+const log = getLogger(['AutoAlarm', 'ecs-modules']);
 const region = process.env.AWS_REGION;
 const retryStrategy = new ConfiguredRetryStrategy(20);
 
@@ -45,21 +45,19 @@ function extractECSServiceInfo(
     {notFoundLogLevel: 'debug'},
   ).trim();
   if (!arn) {
-    log
-      .debug()
-      .str('function', 'extractECSServiceInfo')
-      .msg('No ECS Service ARN found in event');
+    log.debug('No ECS Service ARN found in event', {
+      function: 'extractECSServiceInfo',
+    });
     return void 0;
   }
 
   const arnParts = arn.split('/');
 
   if (arnParts.length < 3) {
-    log
-      .error()
-      .str('function', 'extractECSServiceInfo')
-      .str('arn', arn)
-      .msg('Invalid ECS service ARN format - missing cluster or service name');
+    log.error(
+      'Invalid ECS service ARN format - missing cluster or service name',
+      {function: 'extractECSServiceInfo', arn},
+    );
     // The event does name a service, so returning here would let the caller
     // report it as "not a service event" and acknowledge it. Fail the record
     // so it reaches the dead-letter queue instead of disappearing.
@@ -69,13 +67,12 @@ function extractECSServiceInfo(
   const clusterName = arnParts[1].trim();
   const serviceName = arnParts[2].trim();
 
-  log
-    .info()
-    .str('function', 'extractECSServiceInfo')
-    .str('serviceArn', arn)
-    .str('clusterName', clusterName)
-    .str('serviceName', serviceName)
-    .msg('Extracted ECS service info');
+  log.info('Extracted ECS service info', {
+    function: 'extractECSServiceInfo',
+    serviceArn: arn,
+    clusterName,
+    serviceName,
+  });
 
   return {
     serviceArn: arn,
@@ -139,41 +136,37 @@ export async function parseECSEventAndCreateAlarms(
   if (!serviceInfo) {
     // TagResource/UntagResource events are forwarded for all ECS resource types
     // (clusters, task definitions, etc.) - only service events are actionable
-    log
-      .warn()
-      .str('function', 'parseECSEventAndCreateAlarms')
-      .str('eventName', eventName)
-      .msg('Event does not reference an ECS service - skipping');
+    log.warn('Event does not reference an ECS service - skipping', {
+      function: 'parseECSEventAndCreateAlarms',
+      eventName,
+    });
     return;
   }
 
   const {serviceArn, serviceName, clusterName} = serviceInfo;
 
-  log
-    .info()
-    .str('function', 'parseECSEventAndCreateAlarms')
-    .str('eventName', eventName)
-    .str('serviceArn', serviceArn)
-    .str('serviceName', serviceName)
-    .str('clusterName', clusterName)
-    .msg('Processing ECS service event');
+  log.info('Processing ECS service event', {
+    function: 'parseECSEventAndCreateAlarms',
+    eventName,
+    serviceArn,
+    serviceName,
+    clusterName,
+  });
 
   if (eventName === 'DeleteService') {
     try {
-      log
-        .info()
-        .str('function', 'parseECSEventAndCreateAlarms')
-        .str('serviceArn', serviceArn)
-        .msg('Deleting alarms for deleted ECS service');
+      log.info('Deleting alarms for deleted ECS service', {
+        function: 'parseECSEventAndCreateAlarms',
+        serviceArn,
+      });
       await deleteExistingAlarms('ECS', serviceArn, metricConfigs);
       return;
     } catch (error) {
-      log
-        .error()
-        .str('function', 'parseECSEventAndCreateAlarms')
-        .str('serviceArn', serviceArn)
-        .err(error)
-        .msg('Error deleting ECS alarms for deleted service');
+      log.error('Error deleting ECS alarms for deleted service', {
+        function: 'parseECSEventAndCreateAlarms',
+        serviceArn,
+        err: error,
+      });
       throw new Error(
         `Failed to delete alarms for service ${serviceName}: ${error}`,
       );
@@ -183,52 +176,45 @@ export async function parseECSEventAndCreateAlarms(
   const tags = await fetchEcsTags(serviceArn);
 
   if (Object.keys(tags).length === 0) {
-    log
-      .info()
-      .str('function', 'parseECSEventAndCreateAlarms')
-      .str('serviceArn', serviceArn)
-      .msg('No autoalarm tags found - skipping alarm management');
+    log.info('No autoalarm tags found - skipping alarm management', {
+      function: 'parseECSEventAndCreateAlarms',
+      serviceArn,
+    });
     await deleteExistingAlarms('ECS', serviceArn, metricConfigs);
     return;
   }
 
   if (tags['autoalarm:enabled'] === 'false') {
-    log
-      .info()
-      .str('function', 'parseECSEventAndCreateAlarms')
-      .str('serviceArn', serviceArn)
-      .msg('AutoAlarm disabled - deleting existing alarms');
+    log.info('AutoAlarm disabled - deleting existing alarms', {
+      function: 'parseECSEventAndCreateAlarms',
+      serviceArn,
+    });
     await deleteExistingAlarms('ECS', serviceArn, metricConfigs);
     return;
   }
 
   if (!tags['autoalarm:enabled']) {
-    log
-      .info()
-      .str('function', 'parseECSEventAndCreateAlarms')
-      .str('serviceArn', serviceArn)
-      .msg(
-        'autoalarm:enabled tag not found - skipping alarm management and deleting existing alarms',
-      );
+    log.info(
+      'autoalarm:enabled tag not found - skipping alarm management and deleting existing alarms',
+      {function: 'parseECSEventAndCreateAlarms', serviceArn},
+    );
     await deleteExistingAlarms('ECS', serviceArn, metricConfigs);
     return;
   }
 
   try {
-    log
-      .info()
-      .str('function', 'parseECSEventAndCreateAlarms')
-      .str('serviceArn', serviceArn)
-      .num('autoAlarmTagCount', Object.keys(tags).length)
-      .msg('Managing ECS service alarms');
+    log.info('Managing ECS service alarms', {
+      function: 'parseECSEventAndCreateAlarms',
+      serviceArn,
+      autoAlarmTagCount: Object.keys(tags).length,
+    });
     await manageEcsAlarms(serviceArn, clusterName, serviceName, tags);
   } catch (error) {
-    log
-      .error()
-      .str('function', 'parseECSEventAndCreateAlarms')
-      .str('serviceArn', serviceArn)
-      .err(error)
-      .msg('Error managing ECS service alarms');
+    log.error('Error managing ECS service alarms', {
+      function: 'parseECSEventAndCreateAlarms',
+      serviceArn,
+      err: error,
+    });
     throw new Error(
       `Failed to manage alarms for service ${serviceName}: ${error}`,
     );

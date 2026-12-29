@@ -278,7 +278,7 @@ describe('AutoAlarm handler function logs', () => {
     const metricNames: string[] = [];
     for (const filter of filters) {
       expect(filter.Properties.FilterPattern).toBe(
-        '%ERROR|\\x22level\\x22:[56]0%',
+        '%ERROR|\\x22level\\x22:\\x22FATAL\\x22%',
       );
       expect(filter.Properties.MetricTransformations).toHaveLength(1);
       metricNames.push(

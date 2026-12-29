@@ -11,7 +11,7 @@ import {
   type RuleGroupsNamespaceSummary,
 } from '@aws-sdk/client-amp';
 import {defaultProvider} from '@aws-sdk/credential-provider-node';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import * as aws4 from 'aws4'; // TODO: This package is deprecated. Refactor.
 import * as https from 'https';
@@ -33,7 +33,7 @@ import {
   parseMetricAlarmOptions,
 } from './index.mjs';
 
-const log: logging.Logger = logging.getLogger('ec2-modules');
+const log = getLogger(['AutoAlarm', 'ec2-modules']);
 // Keep the SDK-level retries modest: these calls are also wrapped in
 // retryWithExponentialBackoff, so a large SDK retry count multiplies the
 // total retry time.
@@ -69,22 +69,20 @@ async function retryWithExponentialBackoff(
     } catch (error) {
       attempt++;
       if (attempt > maxRetries) {
-        log
-          .error()
-          .str('function', 'retryWithExponentialBackoff')
-          .err(error)
-          .msg('Exceeded maximum retries');
+        log.error('Exceeded maximum retries', {
+          function: 'retryWithExponentialBackoff',
+          err: error,
+        });
         throw error; // Rethrow after exceeding retries
       }
 
       const delay = initialDelay + delayIncrement * (attempt - 1);
-      log
-        .warn()
-        .str('function', 'retryWithExponentialBackoff')
-        .num('attempt', attempt)
-        .num('delay', delay)
-        .err(error)
-        .msg('Retrying after error.');
+      log.warn('Retrying after error.', {
+        function: 'retryWithExponentialBackoff',
+        attempt,
+        delay,
+        err: error,
+      });
 
       await new Promise((resolve) => setTimeout(resolve, delay));
     }
@@ -103,10 +101,10 @@ export async function batchPromRulesDeletion(
   ec2AlarmManagerArray: EC2AlarmManagerArray,
   service: string,
 ) {
-  log
-    .info()
-    .str('function', 'batchPromRulesDeletion')
-    .msg('Prometheus rules have been marked for deletion. Fetching instances.');
+  log.info(
+    'Prometheus rules have been marked for deletion. Fetching instances.',
+    {function: 'batchPromRulesDeletion'},
+  );
 
   try {
     // Using the passed EC2AlarmManagerArray instead of fetching instances
@@ -123,11 +121,10 @@ export async function batchPromRulesDeletion(
       })
       .map((details) => details.instanceID);
 
-    log
-      .info()
-      .str('function', 'batchPromRulesDeletion')
-      .str('instancesToDelete', JSON.stringify(instancesToDelete))
-      .msg('Instances to delete Prometheus rules for');
+    log.info('Instances to delete Prometheus rules for', {
+      function: 'batchPromRulesDeletion',
+      instancesToDelete: JSON.stringify(instancesToDelete),
+    });
 
     if (instancesToDelete.length > 0) {
       // Delete Prometheus rules for all relevant instances at once
@@ -138,24 +135,20 @@ export async function batchPromRulesDeletion(
           instancesToDelete,
         ),
       );
-      log
-        .info()
-        .str('function', 'batchPromRulesDeletion')
-        .msg(
-          'Prometheus rules deleted successfully in batch or no rules to delete',
-        );
+      log.info(
+        'Prometheus rules deleted successfully in batch or no rules to delete',
+        {function: 'batchPromRulesDeletion'},
+      );
     } else {
-      log
-        .info()
-        .str('function', 'batchPromRulesDeletion')
-        .msg('No instances found to delete Prometheus rules for');
+      log.info('No instances found to delete Prometheus rules for', {
+        function: 'batchPromRulesDeletion',
+      });
     }
   } catch (error) {
-    log
-      .error()
-      .str('function', 'batchPromRulesDeletion')
-      .err(error)
-      .msg('Error deleting Prometheus rules.');
+    log.error('Error deleting Prometheus rules.', {
+      function: 'batchPromRulesDeletion',
+      err: error,
+    });
     // Rethrow so callers don't treat failed deletions as success and leave
     // stale Prometheus rules behind (e.g. for terminated instances).
     throw error;
@@ -180,11 +173,10 @@ async function getPromAlarmConfigs(
     const privateIP = ec2Metadata?.privateIP ?? '';
 
     if (!privateIP) {
-      log
-        .error()
-        .str('function', 'getPromAlarmConfigs')
-        .str('instanceId', instanceID)
-        .msg('Private IP address not found for instance');
+      log.error('Private IP address not found for instance', {
+        function: 'getPromAlarmConfigs',
+        instanceId: instanceID,
+      });
       continue; // Skip this instance if no private IP
     }
 
@@ -192,23 +184,21 @@ async function getPromAlarmConfigs(
 
     // Loop through each metric configuration
     for (const config of AlarmConfigs.EC2_CONFIGS) {
-      log
-        .info()
-        .str('function', 'getPromAlarmConfigs')
-        .str('service', service)
-        .str('config', JSON.stringify(config))
-        .msg('Processing metric configuration');
+      log.info('Processing metric configuration', {
+        function: 'getPromAlarmConfigs',
+        service,
+        config: JSON.stringify(config),
+      });
       const tagValue = tags[`autoalarm:${config.tagKey}`];
       const updatedDefaults = parseMetricAlarmOptions(
         tagValue || '',
         config.defaults,
       );
-      log
-        .info()
-        .str('function', 'getPromAlarmConfigs')
-        .str('service', service)
-        .str('updatedDefaults', JSON.stringify(updatedDefaults))
-        .msg('Updated defaults for metric configuration');
+      log.info('Updated defaults for metric configuration', {
+        function: 'getPromAlarmConfigs',
+        service,
+        updatedDefaults: JSON.stringify(updatedDefaults),
+      });
 
       // Determine if the alarm should be created based on defaultCreate or tag presence
       if (config.defaultCreate || tagValue !== undefined) {
@@ -307,12 +297,11 @@ async function getPromAlarmConfigs(
       }
     }
   }
-  log
-    .info()
-    .str('function', 'getPromAlarmConfigs')
-    .str('service', service)
-    .str('configs', JSON.stringify(configs))
-    .msg('Prometheus alarm configurations generated');
+  log.info('Prometheus alarm configurations generated', {
+    function: 'getPromAlarmConfigs',
+    service,
+    configs: JSON.stringify(configs),
+  });
   return configs;
 }
 
@@ -329,10 +318,9 @@ export async function batchUpdatePromRules(
   service: string,
   ec2AlarmManagerArray: EC2AlarmManagerArray,
 ) {
-  log
-    .info()
-    .str('function', 'batchUpdatePromRules')
-    .msg('Fetching instance details and tags');
+  log.info('Fetching instance details and tags', {
+    function: 'batchUpdatePromRules',
+  });
 
   try {
     const alarmConfigs: PrometheusAlarmConfigArray = [];
@@ -342,21 +330,18 @@ export async function batchUpdatePromRules(
     );
     alarmConfigs.push(...configs);
 
-    log
-      .info()
-      .str('function', 'batchUpdatePromRules')
-      .str('alarmConfigs', JSON.stringify(alarmConfigs))
-      .msg('Consolidated alarm configurations');
+    log.info('Consolidated alarm configurations', {
+      function: 'batchUpdatePromRules',
+      alarmConfigs: JSON.stringify(alarmConfigs),
+    });
 
     const namespace = `AutoAlarm-${service.toUpperCase()}`;
     const ruleGroupName = 'AutoAlarm';
 
-    log
-      .info()
-      .str('function', 'batchUpdatePromRules')
-      .msg(
-        `Updating Prometheus rules for all instances in batch under namespace: ${namespace}`,
-      );
+    log.info(
+      'Updating Prometheus rules for all instances in batch under namespace: {namespace}',
+      {function: 'batchUpdatePromRules', namespace},
+    );
 
     await retryWithExponentialBackoff(async () =>
       managePromNamespaceAlarms(
@@ -367,16 +352,14 @@ export async function batchUpdatePromRules(
       ),
     );
 
-    log
-      .info()
-      .str('function', 'batchUpdatePromRules')
-      .msg('Batch update of Prometheus rules completed.');
+    log.info('Batch update of Prometheus rules completed.', {
+      function: 'batchUpdatePromRules',
+    });
   } catch (error) {
-    log
-      .error()
-      .str('function', 'batchUpdatePromRules')
-      .err(error)
-      .msg('Error during batch update of Prometheus rules');
+    log.error('Error during batch update of Prometheus rules', {
+      function: 'batchUpdatePromRules',
+      err: error,
+    });
     throw new Error(`Error during batch update of Prometheus rules: ${error}`);
   }
 }
@@ -431,40 +414,33 @@ export const makeSignedRequest = async (
         data += chunk;
       });
       res.on('end', () => {
-        log
-          .info()
-          .str('function', 'makeSignedRequest')
-          .num('statusCode', res.statusCode || 0)
-          .msg('Response received');
+        log.info('Response received', {
+          function: 'makeSignedRequest',
+          statusCode: res.statusCode || 0,
+        });
 
         try {
           const parsedData = JSON.parse(data);
-          log
-            .info()
-            .str('function', 'makeSignedRequest')
-            .num('statusCode', res.statusCode || 0)
-            .str('parsedData', JSON.stringify(parsedData, null, 2))
-            .msg('Parsed response data');
+          log.info('Parsed response data', {
+            function: 'makeSignedRequest',
+            statusCode: res.statusCode || 0,
+            parsedData: JSON.stringify(parsedData, null, 2),
+          });
           resolve(parsedData);
         } catch (error) {
-          log
-            .error()
-            .str('function', 'makeSignedRequest')
-            .num('statusCode', res.statusCode || 0)
-            .err(error)
-            .str('rawData', data)
-            .msg('Failed to parse response data');
+          log.error('Failed to parse response data', {
+            function: 'makeSignedRequest',
+            statusCode: res.statusCode || 0,
+            err: error,
+            rawData: data,
+          });
           reject(error);
         }
       });
     });
 
     req.on('error', (error) => {
-      log
-        .error()
-        .str('function', 'makeSignedRequest')
-        .err(error)
-        .msg('Request error');
+      log.error('Request error', {function: 'makeSignedRequest', err: error});
       reject(error);
     });
 
@@ -497,13 +473,12 @@ export async function queryPrometheusForService(
     switch (serviceType) {
       case 'ec2': {
         // Log the initial function call details
-        log
-          .info()
-          .str('function', 'queryPrometheusForService')
-          .str('serviceType', serviceType)
-          .str('promWorkspaceID', promWorkspaceID)
-          .str('region', region)
-          .msg('Querying Prometheus for EC2 instances');
+        log.info('Querying Prometheus for EC2 instances', {
+          function: 'queryPrometheusForService',
+          serviceType,
+          promWorkspaceID,
+          region,
+        });
 
         // TODO: DevOps to potentially add job label back but we may need to use go_info for the query
         // query = 'up{job="ec2"}';
@@ -515,14 +490,13 @@ export async function queryPrometheusForService(
         );
 
         // Log the raw Prometheus query result
-        log
-          .info()
-          .str('function', 'queryPrometheusForService')
-          .str('serviceType', serviceType)
-          .str('Prometheus Workspace ID', promWorkspaceID)
-          .str('region', region)
-          .str('response', JSON.stringify(response, null, 2))
-          .msg('Raw Prometheus query result');
+        log.info('Raw Prometheus query result', {
+          function: 'queryPrometheusForService',
+          serviceType,
+          'Prometheus Workspace ID': promWorkspaceID,
+          region,
+          response: JSON.stringify(response, null, 2),
+        });
 
         // Check for a successful response structure
         if (
@@ -532,13 +506,15 @@ export async function queryPrometheusForService(
           !response.data.result
         ) {
           // Log a warning if the query failed or returned an unexpected structure
-          log
-            .warn()
-            .str('function', 'queryPrometheusForService')
-            .str('serviceType', serviceType)
-            .str('Prometheus Workspace ID', promWorkspaceID)
-            .str('response', JSON.stringify(response, null, 2))
-            .msg('Prometheus query failed or returned unexpected structure.');
+          log.warn(
+            'Prometheus query failed or returned unexpected structure.',
+            {
+              function: 'queryPrometheusForService',
+              serviceType,
+              'Prometheus Workspace ID': promWorkspaceID,
+              response: JSON.stringify(response, null, 2),
+            },
+          );
           return [];
         }
 
@@ -559,72 +535,65 @@ export async function queryPrometheusForService(
           const instanceID = item.metric.instance;
 
           // Log the instance being processed
-          log
-            .info()
-            .str('function', 'queryPrometheusForService')
-            .str('instance', instanceID)
-            .msg('Processing instance from Prometheus response');
+          log.info('Processing instance from Prometheus response', {
+            function: 'queryPrometheusForService',
+            instance: instanceID,
+          });
 
           if (ipPortRegex.test(instanceID)) {
             const ip = instanceID.split(':')[0];
             instances.push(ip);
             // Log the matched IP address
-            log
-              .info()
-              .str('function', 'queryPrometheusForService')
-              .str('ip', ip)
-              .msg('Matched IP address');
+            log.info('Matched IP address', {
+              function: 'queryPrometheusForService',
+              ip,
+            });
           } else if (ec2InstanceIdRegex.test(instanceID)) {
             instances.push(instanceID);
             // Log the matched EC2 instance ID
-            log
-              .info()
-              .str('function', 'queryPrometheusForService')
-              .str('instanceId', instanceID)
-              .str('Prometheus Workspace ID', promWorkspaceID)
-              .obj('response', response)
-              .msg('Matched EC2 instance ID');
+            log.info('Matched EC2 instance ID', {
+              function: 'queryPrometheusForService',
+              instanceId: instanceID,
+              'Prometheus Workspace ID': promWorkspaceID,
+              response,
+            });
           } else {
             // Log a warning if the instance did not match any regex patterns
-            log
-              .warn()
-              .str('function', 'queryPrometheusForService')
-              .str('instance', instanceID)
-              .msg('Instance did not match any regex patterns');
+            log.warn('Instance did not match any regex patterns', {
+              function: 'queryPrometheusForService',
+              instance: instanceID,
+            });
           }
         });
 
         // Log the unique instances extracted from the Prometheus response
-        log
-          .info()
-          .str('function', 'queryPrometheusForService')
-          .str('serviceType', serviceType)
-          .str('Prometheus Workspace ID', promWorkspaceID)
-          .obj('instances', instances)
-          .msg('Unique instances extracted from Prometheus response');
+        log.info('Unique instances extracted from Prometheus response', {
+          function: 'queryPrometheusForService',
+          serviceType,
+          'Prometheus Workspace ID': promWorkspaceID,
+          instances,
+        });
 
         return instances;
       }
       default: {
         // Log a warning if an unsupported service type is provided
-        log
-          .warn()
-          .str('function', 'queryPrometheusForService')
-          .str('serviceType', serviceType)
-          .msg('Unsupported service type.');
+        log.warn('Unsupported service type.', {
+          function: 'queryPrometheusForService',
+          serviceType,
+        });
         return [];
       }
     }
   } catch (error) {
     // Log an error if there was an issue querying Prometheus
-    log
-      .error()
-      .err(error)
-      .str('function', 'queryPrometheusForService')
-      .str('serviceType', serviceType)
-      .str('Prometheus Workspace ID', promWorkspaceID)
-      .str('region', region)
-      .msg('Error querying Prometheus');
+    log.error('Error querying Prometheus', {
+      err: error,
+      function: 'queryPrometheusForService',
+      serviceType,
+      'Prometheus Workspace ID': promWorkspaceID,
+      region,
+    });
     return [];
   }
 }
@@ -640,7 +609,7 @@ const nonRetryableListErrors = ['AccessDeniedException', 'ValidationException'];
 const listNamespaces = async (
   workspaceId: string,
 ): Promise<RuleGroupsNamespaceSummary[]> => {
-  log.info().str('workspaceId', workspaceId).msg('Listing namespaces');
+  log.info('Listing namespaces', {workspaceId});
   const maxAttempts = 3;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -655,33 +624,26 @@ const listNamespaces = async (
         nextToken = response.nextToken;
       } while (nextToken);
 
-      log
-        .info()
-        .num('namespaceCount', namespaces.length)
-        .msg('Successfully listed namespaces');
+      log.info('Successfully listed namespaces', {
+        namespaceCount: namespaces.length,
+      });
       return namespaces;
     } catch (error) {
       const errorName = error instanceof Error ? error.name : '';
       if (nonRetryableListErrors.includes(errorName)) {
-        log
-          .error()
-          .err(error)
-          .msg('Non-retryable error listing namespaces. Not retrying.');
+        log.error('Non-retryable error listing namespaces. Not retrying.', {
+          err: error,
+        });
         throw error;
       }
       if (attempt >= maxAttempts) {
-        log
-          .error()
-          .err(error)
-          .num('attempt', attempt)
-          .msg('Error listing namespaces. Exceeded maximum retries.');
+        log.error('Error listing namespaces. Exceeded maximum retries.', {
+          err: error,
+          attempt,
+        });
         throw error;
       }
-      log
-        .warn()
-        .err(error)
-        .num('attempt', attempt)
-        .msg('Error listing namespaces. Retrying.');
+      log.warn('Error listing namespaces. Retrying.', {err: error, attempt});
       await wait(5000); // Wait for 5 seconds before retrying
     }
   }
@@ -699,12 +661,11 @@ export const describeNamespace = async (
     workspaceId,
     name: namespace,
   });
-  log
-    .info()
-    .str('function', 'describeNamespace')
-    .str('workspaceId', workspaceId)
-    .str('namespace', namespace)
-    .msg('Describing namespace');
+  log.info('Describing namespace', {
+    function: 'describeNamespace',
+    workspaceId,
+    namespace,
+  });
 
   try {
     const response = await client.send(command);
@@ -712,45 +673,40 @@ export const describeNamespace = async (
       const dataStr = new TextDecoder().decode(
         response.ruleGroupsNamespace.data,
       );
-      log
-        .info()
-        .str('function', 'describeNamespace')
-        .str('rawData', dataStr)
-        .msg('Raw data from API');
+      log.info('Raw data from API', {
+        function: 'describeNamespace',
+        rawData: dataStr,
+      });
       try {
         const nsDetails = yaml.load(dataStr) as NamespaceDetails;
         if (!isNamespaceDetails(nsDetails)) {
           throw new Error('Invalid namespace details structure');
         }
-        log
-          .info()
-          .str('function', 'describeNamespace')
-          .str('namespace', namespace)
-          .str('details', JSON.stringify(nsDetails))
-          .msg('Namespace described');
+        log.info('Namespace described', {
+          function: 'describeNamespace',
+          namespace,
+          details: JSON.stringify(nsDetails),
+        });
         return nsDetails;
       } catch (parseError) {
-        log
-          .error()
-          .str('function', 'describeNamespace')
-          .err(parseError)
-          .str('rawData', dataStr)
-          .msg('Failed to parse namespace data');
+        log.error('Failed to parse namespace data', {
+          function: 'describeNamespace',
+          err: parseError,
+          rawData: dataStr,
+        });
         throw parseError;
       }
     }
-    log
-      .warn()
-      .str('function', 'describeNamespace')
-      .str('namespace', namespace)
-      .msg('No data returned for namespace');
+    log.warn('No data returned for namespace', {
+      function: 'describeNamespace',
+      namespace,
+    });
     return null;
   } catch (error) {
-    log
-      .error()
-      .str('function', 'describeNamespace')
-      .err(error)
-      .msg('Error describing namespace');
+    log.error('Error describing namespace', {
+      function: 'describeNamespace',
+      err: error,
+    });
     return null; // Ensure that the function always returns a value
   }
 };
@@ -762,12 +718,11 @@ async function createNamespace(
   // TODO Fix the use of any
   alarmConfigs: any[],
 ) {
-  log
-    .info()
-    .str('function', 'createNamespace')
-    .str('promWorkspaceId', promWorkspaceId)
-    .str('namespace', namespace)
-    .msg('Creating new Prometheus namespace with rules');
+  log.info('Creating new Prometheus namespace with rules', {
+    function: 'createNamespace',
+    promWorkspaceId,
+    namespace,
+  });
 
   const nsDetails = {
     groups: [
@@ -799,17 +754,15 @@ async function createNamespace(
   try {
     const command = new CreateRuleGroupsNamespaceCommand(input);
     await client.send(command);
-    log
-      .info()
-      .str('function', 'createNamespace')
-      .str('namespace', namespace)
-      .msg('Created new namespace and added rules');
+    log.info('Created new namespace and added rules', {
+      function: 'createNamespace',
+      namespace,
+    });
   } catch (error) {
-    log
-      .error()
-      .str('function', 'createNamespace')
-      .err(error)
-      .msg('Failed to create namespace');
+    log.error('Failed to create namespace', {
+      function: 'createNamespace',
+      err: error,
+    });
     // Rethrow so callers don't treat a failed create as success and silently
     // drop every rule (e.g. ConflictException on a concurrent create).
     throw error;
@@ -844,11 +797,10 @@ async function waitForNamespaceActive(
       const statusCode = response.ruleGroupsNamespace?.status?.statusCode;
 
       if (statusCode === RuleGroupsNamespaceStatusCode.ACTIVE) {
-        log
-          .info()
-          .str('function', 'waitForNamespaceActive')
-          .str('namespace', namespace)
-          .msg('Namespace is active');
+        log.info('Namespace is active', {
+          function: 'waitForNamespaceActive',
+          namespace,
+        });
         return;
       }
 
@@ -856,23 +808,21 @@ async function waitForNamespaceActive(
         statusCode === RuleGroupsNamespaceStatusCode.CREATION_FAILED ||
         statusCode === RuleGroupsNamespaceStatusCode.UPDATE_FAILED
       ) {
-        log
-          .error()
-          .str('function', 'waitForNamespaceActive')
-          .str('namespace', namespace)
-          .str('statusCode', statusCode)
-          .msg('Namespace entered a failed state');
+        log.error('Namespace entered a failed state', {
+          function: 'waitForNamespaceActive',
+          namespace,
+          statusCode,
+        });
         throw new Error(
           `Namespace ${namespace} entered failed state: ${statusCode}`,
         );
       }
 
-      log
-        .info()
-        .str('function', 'waitForNamespaceActive')
-        .str('namespace', namespace)
-        .str('statusCode', statusCode ?? 'unknown')
-        .msg('Namespace not active yet. Waiting before polling again.');
+      log.info('Namespace not active yet. Waiting before polling again.', {
+        function: 'waitForNamespaceActive',
+        namespace,
+        statusCode: statusCode ?? 'unknown',
+      });
     } catch (error) {
       // The namespace may not be visible immediately after creation. Keep
       // polling on ResourceNotFoundException; rethrow anything else.
@@ -882,11 +832,10 @@ async function waitForNamespaceActive(
       ) {
         throw error;
       }
-      log
-        .info()
-        .str('function', 'waitForNamespaceActive')
-        .str('namespace', namespace)
-        .msg('Namespace not found yet. Waiting before polling again.');
+      log.info('Namespace not found yet. Waiting before polling again.', {
+        function: 'waitForNamespaceActive',
+        namespace,
+      });
     }
 
     await wait(pollIntervalMs);
@@ -916,19 +865,17 @@ async function verifyPromWorkspace(promWorkspaceId: string) {
   const command = new DescribeWorkspaceCommand(input);
   const verifyWorkspace = await client.send(command);
   if (!verifyWorkspace) {
-    log
-      .warn()
-      .str('function', 'deletePromRulesForService')
-      .str('promWorkspaceId', promWorkspaceId)
-      .msg('Invalid or empty workspace details. Nothing to delete.');
+    log.warn('Invalid or empty workspace details. Nothing to delete.', {
+      function: 'deletePromRulesForService',
+      promWorkspaceId,
+    });
     return;
   } else {
-    log
-      .info()
-      .str('function', 'verifyPromWorkspace')
-      .str('promWorkspaceId', promWorkspaceId)
-      .obj('workspace', verifyWorkspace)
-      .msg('Workspace exists and is active');
+    log.info('Workspace exists and is active', {
+      function: 'verifyPromWorkspace',
+      promWorkspaceId,
+      workspace: verifyWorkspace,
+    });
     return verifyWorkspace;
   }
 }
@@ -947,24 +894,23 @@ export async function managePromNamespaceAlarms(
   // TODO Fix the use of any
   alarmConfigs: any[],
 ) {
-  log
-    .info()
-    .str('function', 'managePromNamespaceAlarms')
-    .str('promWorkspaceId', promWorkspaceId)
-    .str('namespace', namespace)
-    .str('ruleGroupName', ruleGroupName)
-    .msg(
-      'Starting managePromNamespaceAlarms and checking if workspace exists...',
-    );
+  log.info(
+    'Starting managePromNamespaceAlarms and checking if workspace exists...',
+    {
+      function: 'managePromNamespaceAlarms',
+      promWorkspaceId,
+      namespace,
+      ruleGroupName,
+    },
+  );
 
   // TODO Fix the use of any
   const workspaceDescription: any = await verifyPromWorkspace(promWorkspaceId);
   if (!workspaceDescription) {
-    log
-      .error()
-      .str('function', 'managePromNamespaceAlarms')
-      .str('promWorkspaceId', promWorkspaceId)
-      .msg('Invalid or empty workspace details. Halting Prometheus logic.');
+    log.error('Invalid or empty workspace details. Halting Prometheus logic.', {
+      function: 'managePromNamespaceAlarms',
+      promWorkspaceId,
+    });
     throw new Error(
       'Invalid or empty workspace details. Halting Prometheus logic.',
     );
@@ -972,12 +918,11 @@ export async function managePromNamespaceAlarms(
 
   // List all existing namespaces and count total rules
   const namespaces = await listNamespaces(promWorkspaceId);
-  log
-    .info()
-    .str('function', 'managePromNamespaceAlarms')
-    .num('totalNamespaces', namespaces.length)
-    .str('namespace', namespace)
-    .msg('Retrieved namespaces');
+  log.info('Retrieved namespaces', {
+    function: 'managePromNamespaceAlarms',
+    totalNamespaces: namespaces.length,
+    namespace,
+  });
 
   // Describe all namespaces with bounded concurrency to avoid throttling on
   // workspaces that have many namespaces (each DescribeRuleGroupsNamespace call
@@ -1009,18 +954,17 @@ export async function managePromNamespaceAlarms(
       );
     }
   }
-  log
-    .info()
-    .str('function', 'managePromNamespaceAlarms')
-    .num('totalWSRules', totalWSRules)
-    .msg('Total rules in workspace');
+  log.info('Total rules in workspace', {
+    function: 'managePromNamespaceAlarms',
+    totalWSRules,
+  });
 
   // Check if total rules for workspace has less than 2000 rules
   if (totalWSRules >= 2000) {
-    log
-      .error()
-      .str('function', 'managePromNamespaceAlarms')
-      .msg('The workspace has 2000 or more rules. Halting Prometheus logic.');
+    log.error(
+      'The workspace has 2000 or more rules. Halting Prometheus logic.',
+      {function: 'managePromNamespaceAlarms'},
+    );
     throw new Error(
       'The workspace has 2000 or more rules. Halting and falling back to CW Alarms.',
     );
@@ -1030,18 +974,15 @@ export async function managePromNamespaceAlarms(
   const specificNamespace = namespaces.find((ns) => ns.name === namespace);
 
   if (!specificNamespace) {
-    log
-      .info()
-      .str('function', 'managePromNamespaceAlarms')
-      .msg(`No ${namespace} namespace found. Creating a new namespace.`);
+    log.info('No {namespace} namespace found. Creating a new namespace.', {
+      function: 'managePromNamespaceAlarms',
+      namespace,
+    });
     await createNamespace(promWorkspaceId, namespace, alarmConfigs);
-    log
-      .info()
-      .str('function', 'managePromNamespaceAlarms')
-      .str('namespace', namespace)
-      .msg(
-        'Created new namespace and added rules. Waiting for namespace to become active.',
-      );
+    log.info(
+      'Created new namespace and added rules. Waiting for namespace to become active.',
+      {function: 'managePromNamespaceAlarms', namespace},
+    );
     await waitForNamespaceActive(promWorkspaceId, namespace);
     return;
   }
@@ -1050,23 +991,19 @@ export async function managePromNamespaceAlarms(
   const nsDetails =
     describedNamespaces.find((ns) => ns.name === namespace)?.details ?? null;
   if (!nsDetails || !isNamespaceDetails(nsDetails)) {
-    log
-      .warn()
-      .str('function', 'managePromNamespaceAlarms')
-      .str('namespace', namespace)
-      .msg('Invalid or empty namespace details, skipping');
+    log.warn('Invalid or empty namespace details, skipping', {
+      function: 'managePromNamespaceAlarms',
+      namespace,
+    });
     return;
   }
 
   // Sanity check: if namespace is empty, delete and recreate it
   if (nsDetails.groups.length === 0) {
-    log
-      .warn()
-      .str('function', 'managePromNamespaceAlarms')
-      .str('namespace', namespace)
-      .msg(
-        'Namespace is empty. Deleting and recreating it with updated rules.',
-      );
+    log.warn(
+      'Namespace is empty. Deleting and recreating it with updated rules.',
+      {function: 'managePromNamespaceAlarms', namespace},
+    );
 
     const deleteNamespaceCommand = new DeleteRuleGroupsNamespaceCommand({
       workspaceId: promWorkspaceId,
@@ -1075,29 +1012,24 @@ export async function managePromNamespaceAlarms(
 
     try {
       await client.send(deleteNamespaceCommand);
-      log
-        .info()
-        .str('function', 'managePromNamespaceAlarms')
-        .str('namespace', namespace)
-        .msg('Deleted empty namespace.');
+      log.info('Deleted empty namespace.', {
+        function: 'managePromNamespaceAlarms',
+        namespace,
+      });
 
       await createNamespace(promWorkspaceId, namespace, alarmConfigs);
-      log
-        .info()
-        .str('function', 'managePromNamespaceAlarms')
-        .str('namespace', namespace)
-        .msg(
-          'Recreated namespace with updated rules. Waiting for namespace to become active.',
-        );
+      log.info(
+        'Recreated namespace with updated rules. Waiting for namespace to become active.',
+        {function: 'managePromNamespaceAlarms', namespace},
+      );
       await waitForNamespaceActive(promWorkspaceId, namespace);
       return;
     } catch (error) {
-      log
-        .error()
-        .str('function', 'managePromNamespaceAlarms')
-        .str('namespace', namespace)
-        .err(error)
-        .msg('Failed to delete empty namespace.');
+      log.error('Failed to delete empty namespace.', {
+        function: 'managePromNamespaceAlarms',
+        namespace,
+        err: error,
+      });
       throw new Error(
         `Failed to delete empty namespace: ${error}. Function will be unable to proceed.`,
       );
@@ -1129,15 +1061,15 @@ export async function managePromNamespaceAlarms(
         existingRule.expr !== config.alarmQuery ||
         existingRule.for !== config.duration
       ) {
-        log
-          .info()
-          .str('function', 'managePromNamespaceAlarms')
-          .str('namespace', namespace)
-          .str('ruleGroupName', ruleGroupName)
-          .str('alarmName', config.alarmName)
-          .msg(
-            'AMPRule exists but expression or duration has changed. Updating the rule.',
-          );
+        log.info(
+          'AMPRule exists but expression or duration has changed. Updating the rule.',
+          {
+            function: 'managePromNamespaceAlarms',
+            namespace,
+            ruleGroupName,
+            alarmName: config.alarmName,
+          },
+        );
 
         // Update existing rule's expression and duration
         ruleGroup.rules[existingRuleIndex] = {
@@ -1146,23 +1078,21 @@ export async function managePromNamespaceAlarms(
           for: config.duration,
         };
       } else {
-        log
-          .info()
-          .str('function', 'managePromNamespaceAlarms')
-          .str('namespace', namespace)
-          .str('ruleGroupName', ruleGroupName)
-          .str('alarmName', config.alarmName)
-          .msg('AMPRule exists and is identical. No update needed.');
+        log.info('AMPRule exists and is identical. No update needed.', {
+          function: 'managePromNamespaceAlarms',
+          namespace,
+          ruleGroupName,
+          alarmName: config.alarmName,
+        });
       }
     } else {
       // If the rule does not exist, add a new rule to the rule group
-      log
-        .info()
-        .str('function', 'managePromNamespaceAlarms')
-        .str('namespace', namespace)
-        .str('ruleGroupName', ruleGroupName)
-        .str('alarmName', config.alarmName)
-        .msg('AMPRule does not exist. Adding new rule to the rule group.');
+      log.info('AMPRule does not exist. Adding new rule to the rule group.', {
+        function: 'managePromNamespaceAlarms',
+        namespace,
+        ruleGroupName,
+        alarmName: config.alarmName,
+      });
       ruleGroup.rules.push({
         alert: config.alarmName,
         expr: config.alarmQuery,
@@ -1190,18 +1120,16 @@ export async function managePromNamespaceAlarms(
   // Send the command to update the namespace
   try {
     await client.send(putCommand);
-    log
-      .info()
-      .str('function', 'managePromNamespaceAlarms')
-      .str('namespace', namespace)
-      .msg('Updated rule group namespace');
+    log.info('Updated rule group namespace', {
+      function: 'managePromNamespaceAlarms',
+      namespace,
+    });
   } catch (error) {
-    log
-      .error()
-      .str('function', 'managePromNamespaceAlarms')
-      .str('namespace', namespace)
-      .err(error)
-      .msg('Failed to update rule group namespace');
+    log.error('Failed to update rule group namespace', {
+      function: 'managePromNamespaceAlarms',
+      namespace,
+      err: error,
+    });
     throw new Error(`Failed to update rule group namespace: ${error}`);
   }
 }
@@ -1226,20 +1154,18 @@ export async function deletePromRulesForService(
     const workspaceDescription: any =
       await verifyPromWorkspace(promWorkspaceId);
     if (!workspaceDescription) {
-      log
-        .info()
-        .str('function', 'deletePromRulesForService')
-        .str('promWorkspaceId', promWorkspaceId)
-        .msg('Invalid or empty workspace details. Nothing to delete.');
+      log.info('Invalid or empty workspace details. Nothing to delete.', {
+        function: 'deletePromRulesForService',
+        promWorkspaceId,
+      });
       return;
     }
 
     const nsDetails = await describeNamespace(promWorkspaceId, namespace);
     if (!nsDetails || !isNamespaceDetails(nsDetails)) {
-      log
-        .warn()
-        .str('namespace', namespace)
-        .msg('Invalid or empty namespace details. Nothing to delete.');
+      log.warn('Invalid or empty namespace details. Nothing to delete.', {
+        namespace,
+      });
       return;
     }
 
@@ -1248,11 +1174,10 @@ export async function deletePromRulesForService(
     );
 
     if (!ruleGroup) {
-      log
-        .info()
-        .str('function', 'deletePromRulesForService')
-        .str('ruleGroupName', ruleGroupName)
-        .msg('Prometheus AMPRule group not found, nothing to delete');
+      log.info('Prometheus AMPRule group not found, nothing to delete', {
+        function: 'deletePromRulesForService',
+        ruleGroupName,
+      });
       return;
     }
 
@@ -1266,23 +1191,21 @@ export async function deletePromRulesForService(
       nsDetails.groups = nsDetails.groups.filter(
         (rg) => rg.name !== ruleGroupName,
       );
-      log
-        .info()
-        .str('function', 'deletePromRulesForService')
-        .str('ruleGroupName', ruleGroupName)
-        .msg('No Prometheus rules left, removing the rule group');
+      log.info('No Prometheus rules left, removing the rule group', {
+        function: 'deletePromRulesForService',
+        ruleGroupName,
+      });
     }
 
     const updatedYaml = yaml.dump(nsDetails);
 
     if (updatedYaml === 'groups: []\n') {
       // If updated YAML is empty, delete the namespace
-      log
-        .info()
-        .str('function', 'deletePromRulesForService')
-        .str('namespace', namespace)
-        .str('config YAML', updatedYaml)
-        .msg('No rules left in namespace, deleting the namespace');
+      log.info('No rules left in namespace, deleting the namespace', {
+        function: 'deletePromRulesForService',
+        namespace,
+        'config YAML': updatedYaml,
+      });
       const deleteNamespaceCommand = new DeleteRuleGroupsNamespaceCommand({
         workspaceId: promWorkspaceId,
         name: namespace,
@@ -1290,19 +1213,17 @@ export async function deletePromRulesForService(
 
       try {
         await client.send(deleteNamespaceCommand);
-        log
-          .info()
-          .str('function', 'deletePromRulesForService')
-          .str('namespace', namespace)
-          .msg('Namespace deleted as it has no rule groups left.');
+        log.info('Namespace deleted as it has no rule groups left.', {
+          function: 'deletePromRulesForService',
+          namespace,
+        });
         return;
       } catch (error) {
-        log
-          .error()
-          .str('function', 'deletePromRulesForService')
-          .str('namespace', namespace)
-          .err(error)
-          .msg('Failed to delete namespace');
+        log.error('Failed to delete namespace', {
+          function: 'deletePromRulesForService',
+          namespace,
+          err: error,
+        });
         throw new Error(`Failed to delete namespace: ${error}`);
       }
     } else {
@@ -1315,22 +1236,20 @@ export async function deletePromRulesForService(
       });
 
       await client.send(putCommand);
-      log
-        .info()
-        .str('function', 'deletePromRulesForService')
-        .str('namespace', namespace)
-        .str('service', service)
-        .str('serviceIdentifiers', JSON.stringify(serviceIdentifiers))
-        .str('ruleGroupName', ruleGroupName)
-        .msg('Deleted Prometheus rules associated with the service.');
+      log.info('Deleted Prometheus rules associated with the service.', {
+        function: 'deletePromRulesForService',
+        namespace,
+        service,
+        serviceIdentifiers: JSON.stringify(serviceIdentifiers),
+        ruleGroupName,
+      });
       return;
     }
   } catch (error) {
-    log
-      .error()
-      .str('function', 'deletePromRulesForService')
-      .obj('error', error as object)
-      .msg('Error deleting Prometheus rules.');
+    log.error('Error deleting Prometheus rules.', {
+      function: 'deletePromRulesForService',
+      error: error as object,
+    });
     throw new Error(`Failed to delete Prometheus rules: ${error}`);
   }
 }

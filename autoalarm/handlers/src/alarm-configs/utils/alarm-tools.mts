@@ -21,7 +21,7 @@ import {
   type GetResourcesCommandOutput,
   ResourceGroupsTaggingAPIClient,
 } from '@aws-sdk/client-resource-groups-tagging-api';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import {
   AlarmClassification,
@@ -30,7 +30,7 @@ import {
 } from '../../types/index.mjs';
 
 const retryStrategy = new ConfiguredRetryStrategy(20);
-const log = logging.getLogger('alarm-tools');
+const log = getLogger(['AutoAlarm', 'alarm-tools']);
 const region = process.env.AWS_REGION;
 const cloudWatchClient = new CloudWatchClient({
   region,
@@ -107,13 +107,10 @@ async function applyAlarmIdentityTags(
 ): Promise<void> {
   const alarmArn = buildAlarmArn(alarmName);
   if (!alarmArn) {
-    log
-      .warn()
-      .str('function', 'applyAlarmIdentityTags')
-      .str('AlarmName', alarmName)
-      .msg(
-        'AWS_REGION or ACCT_ID is not set; cannot build alarm ARN. Skipping TagResource (identity tags will only be applied at alarm creation)',
-      );
+    log.warn(
+      'AWS_REGION or ACCT_ID is not set; cannot build alarm ARN. Skipping TagResource (identity tags will only be applied at alarm creation)',
+      {function: 'applyAlarmIdentityTags', AlarmName: alarmName},
+    );
     return;
   }
 
@@ -132,23 +129,22 @@ async function applyAlarmIdentityTags(
         Tags: tags,
       }),
     );
-    log
-      .debug()
-      .str('function', 'applyAlarmIdentityTags')
-      .str('AlarmName', alarmName)
-      .str('Service', service)
-      .str('Identifier', serviceIdentifier)
-      .msg('Applied identity tags to alarm');
+    log.debug('Applied identity tags to alarm', {
+      function: 'applyAlarmIdentityTags',
+      AlarmName: alarmName,
+      Service: service,
+      Identifier: serviceIdentifier,
+    });
   } catch (e) {
-    log
-      .error()
-      .str('function', 'applyAlarmIdentityTags')
-      .str('AlarmName', alarmName)
-      .str('AlarmArn', alarmArn)
-      .err(e)
-      .msg(
-        'Failed to tag alarm with identity tags. The alarm remains discoverable via the name-based fallback and will be retagged on the next reconcile',
-      );
+    log.error(
+      'Failed to tag alarm with identity tags. The alarm remains discoverable via the name-based fallback and will be retagged on the next reconcile',
+      {
+        function: 'applyAlarmIdentityTags',
+        AlarmName: alarmName,
+        AlarmArn: alarmArn,
+        err: e,
+      },
+    );
   }
 }
 
@@ -171,11 +167,10 @@ export async function getAlarmsByIdentityTags(
   serviceIdentifier: string,
 ): Promise<string[]> {
   if (!serviceIdentifier) {
-    log
-      .error()
-      .str('function', 'getAlarmsByIdentityTags')
-      .str('serviceName', service)
-      .msg('Service identifier is empty. Refusing to fetch alarms by tags');
+    log.error('Service identifier is empty. Refusing to fetch alarms by tags', {
+      function: 'getAlarmsByIdentityTags',
+      serviceName: service,
+    });
     throw new Error(
       `getAlarmsByIdentityTags called with empty identifier for service ${service}`,
     );
@@ -214,24 +209,23 @@ export async function getAlarmsByIdentityTags(
       paginationToken = response.PaginationToken || undefined;
     } while (paginationToken);
 
-    log
-      .info()
-      .str('function', 'getAlarmsByIdentityTags')
-      .str('Service', service)
-      .str('Identifier', serviceIdentifier)
-      .obj('alarms', alarmNames)
-      .msg('Fetched alarms by identity tags');
+    log.info('Fetched alarms by identity tags', {
+      function: 'getAlarmsByIdentityTags',
+      Service: service,
+      Identifier: serviceIdentifier,
+      alarms: alarmNames,
+    });
     return alarmNames;
   } catch (error) {
-    log
-      .error()
-      .str('function', 'getAlarmsByIdentityTags')
-      .str('Service', service)
-      .str('Identifier', serviceIdentifier)
-      .err(error)
-      .msg(
-        'Failed to fetch alarms by identity tags. Falling back to name-based lookup only',
-      );
+    log.error(
+      'Failed to fetch alarms by identity tags. Falling back to name-based lookup only',
+      {
+        function: 'getAlarmsByIdentityTags',
+        Service: service,
+        Identifier: serviceIdentifier,
+        err: error,
+      },
+    );
     return [];
   }
 }
@@ -243,19 +237,17 @@ export async function doesAlarmExist(alarmName: string): Promise<boolean> {
     response = await cloudWatchClient.send(
       new DescribeAlarmsCommand({AlarmNames: [alarmName]}),
     );
-    log
-      .info()
-      .str('function', 'doesAlarmExist')
-      .str('alarmName', alarmName)
-      .str('response', JSON.stringify(response))
-      .msg('Checking if alarm exists');
+    log.info('Checking if alarm exists', {
+      function: 'doesAlarmExist',
+      alarmName,
+      response: JSON.stringify(response),
+    });
   } catch (error) {
-    log
-      .error()
-      .str('function', 'doesAlarmExist')
-      .str('alarmName', alarmName)
-      .str('error', String(error))
-      .msg('Failed to check if alarm exists');
+    log.error('Failed to check if alarm exists', {
+      function: 'doesAlarmExist',
+      alarmName,
+      error: String(error),
+    });
     throw error;
   }
   return (response.MetricAlarms?.length ?? 0) > 0;
@@ -320,22 +312,20 @@ export async function deleteExistingAlarms(
   configs: MetricAlarmConfig[],
 ) {
   if (!identifier) {
-    log
-      .error()
-      .str('function', 'deleteExistingAlarms')
-      .str('Service', service)
-      .msg('Identifier is empty. Refusing to delete alarms by service prefix');
+    log.error(
+      'Identifier is empty. Refusing to delete alarms by service prefix',
+      {function: 'deleteExistingAlarms', Service: service},
+    );
     throw new Error(
       `deleteExistingAlarms called with empty identifier for service ${service}`,
     );
   }
 
-  log
-    .info()
-    .str('function', 'deleteExistingAlarms')
-    .str('Service', service)
-    .str('Identifier', identifier)
-    .msg('Fetching and deleting existing alarms');
+  log.info('Fetching and deleting existing alarms', {
+    function: 'deleteExistingAlarms',
+    Service: service,
+    Identifier: identifier,
+  });
   const expectedAlarmNames = buildExpectedAlarmNames(
     service,
     identifier,
@@ -362,11 +352,10 @@ export async function deleteExistingAlarms(
     ]),
   ];
 
-  log
-    .info()
-    .str('function', 'deleteExistingAlarms')
-    .obj('AlarmName', activeAutoAlarms)
-    .msg('Deleting alarm');
+  log.info('Deleting alarm', {
+    function: 'deleteExistingAlarms',
+    AlarmName: activeAutoAlarms,
+  });
   await massDeleteAlarms(activeAutoAlarms);
 }
 
@@ -414,66 +403,59 @@ async function deleteAnomalyDetector(
         Stat: statistic,
       }),
     );
-    log
-      .info()
-      .str('function', 'deleteAnomalyDetector')
-      .str('Namespace', config.metricNamespace)
-      .str('MetricName', config.metricName)
-      .msg('Successfully deleted anomaly detector');
+    log.info('Successfully deleted anomaly detector', {
+      function: 'deleteAnomalyDetector',
+      Namespace: config.metricNamespace,
+      MetricName: config.metricName,
+    });
   } catch (e) {
     if (e instanceof Error && e.name === 'ResourceNotFoundException') {
-      log
-        .debug()
-        .str('function', 'deleteAnomalyDetector')
-        .str('Namespace', config.metricNamespace)
-        .str('MetricName', config.metricName)
-        .msg('Anomaly detector does not exist. Nothing to delete');
+      log.debug('Anomaly detector does not exist. Nothing to delete', {
+        function: 'deleteAnomalyDetector',
+        Namespace: config.metricNamespace,
+        MetricName: config.metricName,
+      });
       return;
     }
-    log
-      .error()
-      .str('function', 'deleteAnomalyDetector')
-      .str('Namespace', config.metricNamespace)
-      .str('MetricName', config.metricName)
-      .err(e)
-      .msg('Error deleting anomaly detector');
+    log.error('Error deleting anomaly detector', {
+      function: 'deleteAnomalyDetector',
+      Namespace: config.metricNamespace,
+      MetricName: config.metricName,
+      err: e,
+    });
     throw e;
   }
 }
 
 export async function deleteAlarm(alarmName: string) {
-  log
-    .info()
-    .str('function', 'deleteAlarm')
-    .str('AlarmName', alarmName)
-    .msg('Attempting to delete alarm');
+  log.info('Attempting to delete alarm', {
+    function: 'deleteAlarm',
+    AlarmName: alarmName,
+  });
   try {
     await cloudWatchClient.send(
       new DeleteAlarmsCommand({AlarmNames: [alarmName]}),
     );
-    log
-      .info()
-      .str('function', 'deleteAlarm')
-      .str('AlarmName', alarmName)
-      .msg('Successfully deleted alarm');
+    log.info('Successfully deleted alarm', {
+      function: 'deleteAlarm',
+      AlarmName: alarmName,
+    });
   } catch (e) {
     // This is called for alarms that may never have been created (a config
     // with no threshold for a classification), so an alarm that is already
     // gone is the wanted end state, not a failure.
     if (e instanceof ResourceNotFound) {
-      log
-        .info()
-        .str('function', 'deleteAlarm')
-        .str('AlarmName', alarmName)
-        .msg('Alarm does not exist. Nothing to delete');
+      log.info('Alarm does not exist. Nothing to delete', {
+        function: 'deleteAlarm',
+        AlarmName: alarmName,
+      });
       return;
     }
-    log
-      .error()
-      .str('function', 'deleteAlarm')
-      .str('AlarmName', alarmName)
-      .err(e)
-      .msg('Error deleting alarm');
+    log.error('Error deleting alarm', {
+      function: 'deleteAlarm',
+      AlarmName: alarmName,
+      err: e,
+    });
     // Rethrow so callers can fail the record instead of acknowledging the
     // event with the alarm still in place.
     throw e;
@@ -482,17 +464,15 @@ export async function deleteAlarm(alarmName: string) {
 
 export async function massDeleteAlarms(alarmNames: string[]) {
   if (alarmNames.length === 0) {
-    log
-      .info()
-      .str('function', 'massDeleteAlarms')
-      .msg('No alarms to delete. Skipping DeleteAlarms call');
+    log.info('No alarms to delete. Skipping DeleteAlarms call', {
+      function: 'massDeleteAlarms',
+    });
     return;
   }
-  log
-    .info()
-    .str('function', 'massDeleteAlarms')
-    .str('AlarmNames', JSON.stringify(alarmNames))
-    .msg('Attempting to delete alarms');
+  log.info('Attempting to delete alarms', {
+    function: 'massDeleteAlarms',
+    AlarmNames: JSON.stringify(alarmNames),
+  });
   try {
     // DeleteAlarms accepts at most 100 alarm names per call, so delete in chunks.
     for (const alarmNamesChunk of chunkAlarmNames(alarmNames)) {
@@ -500,18 +480,16 @@ export async function massDeleteAlarms(alarmNames: string[]) {
         new DeleteAlarmsCommand({AlarmNames: alarmNamesChunk}),
       );
     }
-    log
-      .info()
-      .str('function', 'massDeleteAlarms')
-      .str('AlarmNames', JSON.stringify(alarmNames))
-      .msg('Successfully deleted alarms');
+    log.info('Successfully deleted alarms', {
+      function: 'massDeleteAlarms',
+      AlarmNames: JSON.stringify(alarmNames),
+    });
   } catch (e) {
-    log
-      .error()
-      .str('function', 'massDeleteAlarms')
-      .str('AlarmNames', JSON.stringify(alarmNames))
-      .err(e)
-      .msg('Error deleting alarms');
+    log.error('Error deleting alarms', {
+      function: 'massDeleteAlarms',
+      AlarmNames: JSON.stringify(alarmNames),
+      err: e,
+    });
     // Rethrow so callers can fail the record instead of silently dropping the
     // deletion and acknowledging the event.
     throw e;
@@ -531,22 +509,20 @@ export function buildAlarmName(
       alarmVariant === 'anomaly'
         ? `AutoAlarm-${service.toUpperCase()}-${serviceIdentifier}-${config.metricName}-${storagePath}-anomaly-${classification}`
         : `AutoAlarm-${service.toUpperCase()}-${serviceIdentifier}-${config.metricName}-${storagePath}-${classification}`;
-    log
-      .info()
-      .str('function', 'buildAlarmName')
-      .str('AlarmName', alarmName)
-      .msg('Built alarm name name');
+    log.info('Built alarm name name', {
+      function: 'buildAlarmName',
+      AlarmName: alarmName,
+    });
     return alarmName;
   } else {
     const alarmName =
       alarmVariant === 'anomaly'
         ? `AutoAlarm-${service.toUpperCase()}-${serviceIdentifier}-${config.metricName}-anomaly-${classification}`
         : `AutoAlarm-${service.toUpperCase()}-${serviceIdentifier}-${config.metricName}-${classification}`;
-    log
-      .info()
-      .str('function', 'buildAlarmName')
-      .str('AlarmName', alarmName)
-      .msg('Built alarm name name');
+    log.info('Built alarm name name', {
+      function: 'buildAlarmName',
+      AlarmName: alarmName,
+    });
     return alarmName;
   }
 }
@@ -555,34 +531,28 @@ export function buildAlarmName(
 // Valid CloudWatch periods are 10, 30, and any multiple of 60.
 function validatePeriod(period: number) {
   if (period === 10 || period === 30 || (period >= 60 && period % 60 === 0)) {
-    log
-      .info()
-      .str('function', 'validatePeriod')
-      .str('period', period.toString())
-      .msg('Period is valid');
+    log.info('Period is valid', {
+      function: 'validatePeriod',
+      period: period.toString(),
+    });
     return period;
   } else if (period < 10) {
-    log
-      .info()
-      .str('function', 'validatePeriod')
-      .str('period', period.toString())
-      .msg('Period is less than 10, setting to 10');
+    log.info('Period is less than 10, setting to 10', {
+      function: 'validatePeriod',
+      period: period.toString(),
+    });
     return 10;
   } else if (period < 30) {
-    log
-      .info()
-      .str('function', 'validatePeriod')
-      .str('period', period.toString())
-      .msg('Period is between 11 and 29, setting to 30');
+    log.info('Period is between 11 and 29, setting to 30', {
+      function: 'validatePeriod',
+      period: period.toString(),
+    });
     return 30;
   } else {
-    log
-      .info()
-      .str('function', 'validatePeriod')
-      .str('period', period.toString())
-      .msg(
-        'Period is greater than 30 and not a multiple of 60, rounding up to the next multiple of 60',
-      );
+    log.info(
+      'Period is greater than 30 and not a multiple of 60, rounding up to the next multiple of 60',
+      {function: 'validatePeriod', period: period.toString()},
+    );
     return Math.ceil(period / 60) * 60;
   }
 }
@@ -617,16 +587,16 @@ function validateComparisonOperator(
     (variant === 'anomaly' && !isAnomalyOperator) ||
     (variant === 'static' && isAnomalyOperator)
   ) {
-    log
-      .warn()
-      .str('function', 'validateComparisonOperator')
-      .str('tagKey', config.tagKey)
-      .str('variant', variant)
-      .str('comparisonOperator', updatedDefaults.comparisonOperator)
-      .str('defaultComparisonOperator', config.defaults.comparisonOperator)
-      .msg(
-        'Comparison operator is not valid for this alarm variant. Falling back to the config default operator.',
-      );
+    log.warn(
+      'Comparison operator is not valid for this alarm variant. Falling back to the config default operator.',
+      {
+        function: 'validateComparisonOperator',
+        tagKey: config.tagKey,
+        variant,
+        comparisonOperator: updatedDefaults.comparisonOperator,
+        defaultComparisonOperator: config.defaults.comparisonOperator,
+      },
+    );
     updatedDefaults.comparisonOperator = config.defaults.comparisonOperator;
   }
 }
@@ -642,11 +612,10 @@ async function handleAnomalyDetectionWorkflow(
   serviceIdentifier: string,
   reAlarmEnabled?: string,
 ) {
-  log
-    .info()
-    .str('function', 'handleAnomalyDetectionWorkflow')
-    .str('AlarmName', alarmName)
-    .msg('Handling anomaly detection alarm workflow');
+  log.info('Handling anomaly detection alarm workflow', {
+    function: 'handleAnomalyDetectionWorkflow',
+    AlarmName: alarmName,
+  });
 
   try {
     const anomalyDetectorInput: PutAnomalyDetectorCommandInput = {
@@ -660,12 +629,11 @@ async function handleAnomalyDetectionWorkflow(
     const response = await cloudWatchClient.send(
       new PutAnomalyDetectorCommand(anomalyDetectorInput),
     );
-    log
-      .info()
-      .str('function', 'handleAnomalyDetectionWorkflow')
-      .str('AlarmName', alarmName)
-      .obj('response', response)
-      .msg('Successfully created or updated anomaly detector');
+    log.info('Successfully created or updated anomaly detector', {
+      function: 'handleAnomalyDetectionWorkflow',
+      AlarmName: alarmName,
+      response,
+    });
 
     const metrics: MetricDataQuery[] = [
       {
@@ -703,21 +671,19 @@ async function handleAnomalyDetectionWorkflow(
       TreatMissingData: updatedDefaults.missingDataTreatment,
     };
 
-    log
-      .info()
-      .str('function', 'handleAnomalyDetectionWorkflow')
-      .obj('AlarmInput', alarmInput)
-      .msg('Sending PutMetricAlarmCommand');
+    log.info('Sending PutMetricAlarmCommand', {
+      function: 'handleAnomalyDetectionWorkflow',
+      AlarmInput: alarmInput,
+    });
 
     const alarmResponse = await cloudWatchClient.send(
       new PutMetricAlarmCommand(alarmInput),
     );
-    log
-      .info()
-      .str('function', 'handleAnomalyDetectionWorkflow')
-      .str('AlarmName', alarmName)
-      .obj('response', alarmResponse)
-      .msg('Successfully created or updated anomaly detection alarm');
+    log.info('Successfully created or updated anomaly detection alarm', {
+      function: 'handleAnomalyDetectionWorkflow',
+      AlarmName: alarmName,
+      response: alarmResponse,
+    });
 
     await applyAlarmIdentityTags(
       alarmName,
@@ -727,12 +693,11 @@ async function handleAnomalyDetectionWorkflow(
       reAlarmEnabled,
     );
   } catch (e) {
-    log
-      .error()
-      .str('function', 'handleAnomalyDetectionWorkflow')
-      .str('AlarmName', alarmName)
-      .err(e)
-      .msg('Error creating or updating anomaly detection alarm');
+    log.error('Error creating or updating anomaly detection alarm', {
+      function: 'handleAnomalyDetectionWorkflow',
+      AlarmName: alarmName,
+      err: e,
+    });
     // Rethrow the error so it can be caught by the caller
     throw e;
   }
@@ -774,14 +739,14 @@ async function handleAlarmsForVariant(
       variant === 'anomaly'
         ? `AutoAlarm-${service}-${serviceIdentifier}-${config.metricName}-anomaly-`
         : `AutoAlarm-${service}-${serviceIdentifier}-${config.metricName}`;
-    log
-      .info()
-      .str('function', functionName)
-      .str('Service Identifier', serviceIdentifier)
-      .str('alarm prefix: ', alarmPrefix)
-      .msg(
-        'No thresholds defined, skipping alarm creation and deleting alarms for config if they exist.',
-      );
+    log.info(
+      'No thresholds defined, skipping alarm creation and deleting alarms for config if they exist.',
+      {
+        function: functionName,
+        'Service Identifier': serviceIdentifier,
+        'alarm prefix: ': alarmPrefix,
+      },
+    );
     await deleteAlarmsForConfig(
       config,
       service,
@@ -827,13 +792,10 @@ async function handleAlarmsForVariant(
       storagePath,
     );
     if (thresholdSet) {
-      log
-        .info()
-        .str('function', functionName)
-        .str('AlarmName', alarmName)
-        .msg(
-          `Creating or updating ${classification.toLowerCase()} ${variant} alarms`,
-        );
+      log.info(
+        `Creating or updating ${classification.toLowerCase()} ${variant} alarms`,
+        {function: functionName, AlarmName: alarmName},
+      );
       await workflow(
         alarmName,
         updatedDefaults,
@@ -847,13 +809,10 @@ async function handleAlarmsForVariant(
       );
       createdAlarms.push(alarmName);
     } else {
-      log
-        .info()
-        .str('function', functionName)
-        .str('AlarmName', alarmName)
-        .msg(
-          `Deleting existing ${classification.toLowerCase()} ${variant} alarm due to no threshold.`,
-        );
+      log.info(
+        `Deleting existing ${classification.toLowerCase()} ${variant} alarm due to no threshold.`,
+        {function: functionName, AlarmName: alarmName},
+      );
       await deleteAlarm(alarmName);
     }
   }
@@ -894,11 +853,10 @@ async function handleStaticThresholdWorkflow(
   serviceIdentifier: string,
   reAlarmEnabled?: string,
 ) {
-  log
-    .info()
-    .str('function', 'handleStaticThresholdWorkflow')
-    .str('AlarmName', alarmName)
-    .msg('Handling static threshold alarm workflow');
+  log.info('Handling static threshold alarm workflow', {
+    function: 'handleStaticThresholdWorkflow',
+    AlarmName: alarmName,
+  });
 
   try {
     const alarmInput: PutMetricAlarmCommandInput = {
@@ -939,12 +897,11 @@ async function handleStaticThresholdWorkflow(
     const response = await cloudWatchClient.send(
       new PutMetricAlarmCommand(alarmInput),
     );
-    log
-      .info()
-      .str('function', 'handleStaticThresholdWorkflow')
-      .str('AlarmName', alarmName)
-      .obj('response', response)
-      .msg('Successfully created or updated static threshold alarm');
+    log.info('Successfully created or updated static threshold alarm', {
+      function: 'handleStaticThresholdWorkflow',
+      AlarmName: alarmName,
+      response,
+    });
 
     await applyAlarmIdentityTags(
       alarmName,
@@ -954,12 +911,11 @@ async function handleStaticThresholdWorkflow(
       reAlarmEnabled,
     );
   } catch (e) {
-    log
-      .error()
-      .str('function', 'handleStaticThresholdWorkflow')
-      .str('AlarmName', alarmName)
-      .err(e)
-      .msg('Error creating or updating static threshold alarm');
+    log.error('Error creating or updating static threshold alarm', {
+      function: 'handleStaticThresholdWorkflow',
+      AlarmName: alarmName,
+      err: e,
+    });
     // Rethrow the error so it can be caught by the caller
     throw e;
   }
@@ -1006,13 +962,10 @@ export async function getCWAlarmsForInstance(
   serviceIdentifier: string,
 ): Promise<string[]> {
   if (!serviceIdentifier) {
-    log
-      .error()
-      .str('function', 'getCWAlarmsForInstance')
-      .str('serviceName', serviceName)
-      .msg(
-        'Service identifier is empty. Refusing to fetch alarms by service-wide prefix',
-      );
+    log.error(
+      'Service identifier is empty. Refusing to fetch alarms by service-wide prefix',
+      {function: 'getCWAlarmsForInstance', serviceName},
+    );
     throw new Error(
       `getCWAlarmsForInstance called with empty identifier for service ${serviceName}`,
     );
@@ -1022,12 +975,11 @@ export async function getCWAlarmsForInstance(
   let hasMorePages = true;
 
   try {
-    log
-      .info()
-      .str('function', 'getCWAlarmsForInstance')
-      .str('serviceName', serviceName)
-      .str('serviceIdentifier', serviceIdentifier)
-      .msg('Fetching alarms for instance');
+    log.info('Fetching alarms for instance', {
+      function: 'getCWAlarmsForInstance',
+      serviceName,
+      serviceIdentifier,
+    });
 
     // Keep fetching until no more pages
     while (hasMorePages) {
@@ -1055,20 +1007,18 @@ export async function getCWAlarmsForInstance(
     }
 
     const alarms = activeAutoAlarms.map((alarm) => alarm.AlarmName || '');
-    log
-      .info()
-      .str('function', 'getCWAlarmsForInstance')
-      .str(`${serviceName}`, serviceIdentifier)
-      .obj('alarms', alarms)
-      .msg('Fetched alarms for instance');
+    log.info('Fetched alarms for instance', {
+      function: 'getCWAlarmsForInstance',
+      [serviceName]: serviceIdentifier,
+      alarms,
+    });
     return alarms;
   } catch (error) {
-    log
-      .error()
-      .str('function', 'getCWAlarmsForInstance')
-      .err(error)
-      .str(`${serviceName}`, serviceIdentifier)
-      .msg('Failed to fetch alarms for instance');
+    log.error('Failed to fetch alarms for instance', {
+      function: 'getCWAlarmsForInstance',
+      err: error,
+      [serviceName]: serviceIdentifier,
+    });
     throw new Error(`Failed to fetch alarms for instance: ${error as string}`);
   }
 }

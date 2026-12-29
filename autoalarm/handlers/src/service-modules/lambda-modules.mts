@@ -1,5 +1,5 @@
 import {LambdaClient, ListTagsCommand} from '@aws-sdk/client-lambda';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import {LAMBDA_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
@@ -9,7 +9,7 @@ import {
 } from '../alarm-configs/utils/index.mjs';
 import type {Tag} from '../types/index.mjs';
 
-const log: logging.Logger = logging.getLogger('lambda-modules');
+const log = getLogger(['AutoAlarm', 'lambda-modules']);
 const region = process.env.AWS_REGION;
 const retryStrategy = new ConfiguredRetryStrategy(20);
 const lambdaClient: LambdaClient = new LambdaClient({
@@ -47,11 +47,10 @@ export async function manageInactiveLambdaAlarms(
   try {
     await deleteExistingAlarms('Lambda', functionName, metricConfigs);
   } catch (e) {
-    log
-      .error()
-      .str('function', 'manageInactiveLambdaAlarms')
-      .err(e)
-      .msg(`Error deleting Lambda alarms: ${e}`);
+    log.error('Error deleting Lambda alarms', {
+      function: 'manageInactiveLambdaAlarms',
+      err: e,
+    });
     throw new Error(`Error deleting Lambda alarms: ${e}`);
   }
 }
@@ -72,14 +71,10 @@ export async function manageInactiveLambdaAlarms(
  */
 function extractFunctionName(functionArnOrName: string): string {
   if (!functionArnOrName) {
-    log
-      .error()
-      .str('function', 'extractFunctionName')
-      .str(
-        'functionArnOrName',
-        functionArnOrName ? functionArnOrName : 'undefined',
-      )
-      .msg('Invalid Lambda identifier: function name not found');
+    log.error('Invalid Lambda identifier: function name not found', {
+      function: 'extractFunctionName',
+      functionArnOrName: functionArnOrName ? functionArnOrName : 'undefined',
+    });
     throw new Error('Invalid Lambda identifier: function name not found');
   }
   // Bare name (no ARN) — return as-is.
@@ -92,19 +87,17 @@ function extractFunctionName(functionArnOrName: string): string {
   const name =
     functionSegmentIndex >= 0 ? parts[functionSegmentIndex + 1] : undefined;
   if (!name) {
-    log
-      .error()
-      .str('function', 'extractFunctionName')
-      .str('functionArnOrName', functionArnOrName)
-      .msg('Could not extract function name from Lambda ARN');
+    log.error('Could not extract function name from Lambda ARN', {
+      function: 'extractFunctionName',
+      functionArnOrName,
+    });
     throw new Error('Could not extract function name from Lambda ARN');
   }
-  log
-    .debug()
-    .str('function', 'extractFunctionName')
-    .str('functionArnOrName', functionArnOrName)
-    .str('functionName', name)
-    .msg('Extracted Lambda function name');
+  log.debug('Extracted Lambda function name', {
+    function: 'extractFunctionName',
+    functionArnOrName,
+    functionName: name,
+  });
   return name;
 }
 
@@ -123,28 +116,25 @@ export async function parseLambdaEventAndCreateAlarms(
     case 'Tag Change on Resource':
       functionArn = event.resources?.[0] ?? '';
       if (!functionArn) {
-        log
-          .error()
-          .str('function', 'parseLambdaEventAndCreateAlarms')
-          .obj('event', event)
-          .msg('No Lambda ARN found in event for tag change event');
+        log.error('No Lambda ARN found in event for tag change event', {
+          function: 'parseLambdaEventAndCreateAlarms',
+          event,
+        });
         throw new Error('No Lambda ARN found in event');
       }
       eventType = 'TagChange';
-      log
-        .info()
-        .str('function', 'parseLambdaEventAndCreateAlarms')
-        .str('eventType', 'TagChange')
-        .str('functionArn', functionArn)
-        .str('changedTags', JSON.stringify(event.detail['changed-tag-keys']))
-        .msg('Processing Tag Change event');
+      log.info('Processing Tag Change event', {
+        function: 'parseLambdaEventAndCreateAlarms',
+        eventType: 'TagChange',
+        functionArn,
+        changedTags: JSON.stringify(event.detail['changed-tag-keys']),
+      });
       tags = await fetchLambdaTags(functionArn);
-      log
-        .info()
-        .str('function', 'parseLambdaEventAndCreateAlarms')
-        .str('functionArn', functionArn)
-        .str('tags', JSON.stringify(tags))
-        .msg('Fetched tags for Lambda TagChange event');
+      log.info('Fetched tags for Lambda TagChange event', {
+        function: 'parseLambdaEventAndCreateAlarms',
+        functionArn,
+        tags: JSON.stringify(tags),
+      });
       break;
 
     case 'AWS API Call via CloudTrail':
@@ -156,124 +146,109 @@ export async function parseLambdaEventAndCreateAlarms(
         case 'CreateFunction20150331v2':
           // Failed events (AccessDenied, etc.) have no responseElements — skip.
           if (event.detail.errorCode) {
-            log
-              .info()
-              .str('function', 'parseLambdaEventAndCreateAlarms')
-              .str('errorCode', event.detail.errorCode)
-              .msg('Skipping failed CreateFunction event');
+            log.info('Skipping failed CreateFunction event', {
+              function: 'parseLambdaEventAndCreateAlarms',
+              errorCode: event.detail.errorCode,
+            });
             return;
           }
           functionArn = event.detail.responseElements?.functionArn ?? '';
           if (!functionArn) {
-            log
-              .error()
-              .str('function', 'parseLambdaEventAndCreateAlarms')
-              .obj('event', event)
-              .msg('No Lambda ARN found in event for CreateFunction event');
+            log.error('No Lambda ARN found in event for CreateFunction event', {
+              function: 'parseLambdaEventAndCreateAlarms',
+              event,
+            });
             throw new Error(
               'No Lambda ARN found in event for AWS API Call via CloudTrail event',
             );
           }
           eventType = 'Create';
-          log
-            .info()
-            .str('function', 'parseLambdaEventAndCreateAlarms')
-            .str('eventType', 'Create')
-            .str('functionArn', functionArn)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing CreateFunction event');
+          log.info('Processing CreateFunction event', {
+            function: 'parseLambdaEventAndCreateAlarms',
+            eventType: 'Create',
+            functionArn,
+            requestId: event.detail.requestID,
+          });
           tags = await fetchLambdaTags(functionArn);
-          log
-            .info()
-            .str('function', 'parseLambdaEventAndCreateAlarms')
-            .str('functionArn', functionArn)
-            .str('tags', JSON.stringify(tags))
-            .msg('Fetched tags for new CreateFunction event');
+          log.info('Fetched tags for new CreateFunction event', {
+            function: 'parseLambdaEventAndCreateAlarms',
+            functionArn,
+            tags: JSON.stringify(tags),
+          });
           break;
 
         case 'DeleteFunction20150331':
         case 'DeleteFunction20150331v2':
           // Failed events have no requestParameters — skip.
           if (event.detail.errorCode) {
-            log
-              .info()
-              .str('function', 'parseLambdaEventAndCreateAlarms')
-              .str('errorCode', event.detail.errorCode)
-              .msg('Skipping failed DeleteFunction event');
+            log.info('Skipping failed DeleteFunction event', {
+              function: 'parseLambdaEventAndCreateAlarms',
+              errorCode: event.detail.errorCode,
+            });
             return;
           }
           // DeleteFunction carries the function name (or ARN) in
           // requestParameters.functionName, not in responseElements.
           functionArn = event.detail.requestParameters?.functionName ?? '';
           if (!functionArn) {
-            log
-              .error()
-              .str('function', 'parseLambdaEventAndCreateAlarms')
-              .obj('event', event)
-              .msg('No Lambda function name found in DeleteFunction event');
+            log.error('No Lambda function name found in DeleteFunction event', {
+              function: 'parseLambdaEventAndCreateAlarms',
+              event,
+            });
             throw new Error(
               'No Lambda function name found in DeleteFunction event',
             );
           }
           eventType = 'Delete';
-          log
-            .info()
-            .str('function', 'parseLambdaEventAndCreateAlarms')
-            .str('eventType', 'Delete')
-            .str('functionArn', functionArn)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing DeleteFunction event');
+          log.info('Processing DeleteFunction event', {
+            function: 'parseLambdaEventAndCreateAlarms',
+            eventType: 'Delete',
+            functionArn,
+            requestId: event.detail.requestID,
+          });
           break;
 
         default:
-          log
-            .error()
-            .str('function', 'parseLambdaEventAndCreateAlarms')
-            .str('eventName', event.detail.eventName)
-            .str('requestId', event.detail.requestID)
-            .msg('Unexpected CloudTrail event type');
+          log.error('Unexpected CloudTrail event type', {
+            function: 'parseLambdaEventAndCreateAlarms',
+            eventName: event.detail.eventName,
+            requestId: event.detail.requestID,
+          });
           throw new Error('Unexpected CloudTrail event type');
       }
       break;
 
     default:
-      log
-        .error()
-        .str('function', 'parseLambdaEventAndCreateAlarms')
-        .str('detail-type', event['detail-type'])
-        .msg('Unexpected event type');
+      log.error('Unexpected event type', {
+        function: 'parseLambdaEventAndCreateAlarms',
+        'detail-type': event['detail-type'],
+      });
       throw new Error('Unexpected event type');
   }
 
   const functionName = extractFunctionName(functionArn);
 
-  log
-    .info()
-    .str('function', 'parseLambdaEventAndCreateAlarms')
-    .str('functionArn', functionArn)
-    .str('functionName', functionName)
-    .str('eventType', eventType)
-    .msg('Finished processing Lambda event');
+  log.info('Finished processing Lambda event', {
+    function: 'parseLambdaEventAndCreateAlarms',
+    functionArn,
+    functionName,
+    eventType,
+  });
 
   if (eventType === 'Create' || eventType === 'TagChange') {
-    log
-      .info()
-      .str('function', 'parseLambdaEventAndCreateAlarms')
-      .str('functionName', functionName)
-      .str(
-        'autoalarm:enabled',
-        tags['autoalarm:enabled']
-          ? tags['autoalarm:enabled']
-          : 'autoalarm tag does not exist',
-      )
-      .msg('Starting to manage Lambda alarms');
+    log.info('Starting to manage Lambda alarms', {
+      function: 'parseLambdaEventAndCreateAlarms',
+      functionName,
+      'autoalarm:enabled': tags['autoalarm:enabled']
+        ? tags['autoalarm:enabled']
+        : 'autoalarm tag does not exist',
+    });
     await checkAndManageLambdaAlarms(functionName, tags);
   } else if (eventType === 'Delete') {
-    log
-      .info()
-      .str('function', 'parseLambdaEventAndCreateAlarms')
-      .str('functionName', functionName)
-      .msg('Starting to manage inactive Lambda alarms');
+    log.info('Starting to manage inactive Lambda alarms', {
+      function: 'parseLambdaEventAndCreateAlarms',
+      functionName,
+    });
     await manageInactiveLambdaAlarms(functionName);
   }
 

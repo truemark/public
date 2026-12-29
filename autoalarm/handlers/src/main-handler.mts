@@ -1,4 +1,4 @@
-import * as logging from '@nr1e/logging';
+import {getLogger, initialize} from '@nr1e/logging';
 import type {
   Handler,
   SQSBatchItemFailure,
@@ -7,20 +7,15 @@ import type {
   SQSRecord,
 } from 'aws-lambda';
 import {routeEvent} from './event-router.mjs';
+import {parseLogLevel} from './log-level.js';
 import * as ServiceModules from './service-modules/_index.mjs';
 import type {EC2AlarmManagerArray} from './types/index.mjs';
 
 // Initialize logging
-//TODO: maybe initialize logging in src so we can get child loggers across all modules
-const level = process.env.LOG_LEVEL || 'info';
-if (!logging.isLevel(level)) {
-  throw new Error(`Invalid log level: ${level}`);
-}
-const log = logging.initialize({
-  svc: 'AutoAlarm',
-  name: 'main-handler',
-  level,
+const loggingInit = initialize({
+  level: parseLogLevel(process.env.LOG_LEVEL || 'info'),
 });
+const log = getLogger(['AutoAlarm', 'main-handler']);
 
 /**
  * Pairs a parsed event body with the SQS record it came from so that
@@ -79,12 +74,11 @@ async function processEC2Event(
         inactiveRecords.push(record);
       }
     } catch (error) {
-      log
-        .error()
-        .str('function', 'processEC2Event')
-        .str('messageId', record.messageId)
-        .err(error)
-        .msg('Error processing EC2 event');
+      log.error('Error processing EC2 event', {
+        function: 'processEC2Event',
+        messageId: record.messageId,
+        err: error,
+      });
       failedRecords.push(record);
     }
   }
@@ -97,7 +91,7 @@ async function processEC2Event(
         activeInstancesInfoArray,
       );
     } catch (error) {
-      log.error().err(error).msg('Error managing active EC2 instance alarms');
+      log.error('Error managing active EC2 instance alarms', {err: error});
       failedRecords.push(...activeRecords);
     }
   }
@@ -109,7 +103,7 @@ async function processEC2Event(
         inactiveInstancesInfoArray,
       );
     } catch (error) {
-      log.error().err(error).msg('Error managing inactive EC2 instance alarms');
+      log.error('Error managing inactive EC2 instance alarms', {err: error});
       failedRecords.push(...inactiveRecords);
     }
   }
@@ -142,14 +136,14 @@ async function processEC2TagEvent(
           state: state,
         });
         inactiveRecords.push(record);
-        log
-          .info()
-          .str('function', 'processEC2TagEvent')
-          .str('instanceId', instanceId)
-          .str('autoalarm:enabled', tags['autoalarm:enabled'])
-          .msg(
-            'autoalarm:enabled tag set to false. Adding to inactiveInstancesInfoArray for alarm deletion',
-          );
+        log.info(
+          'autoalarm:enabled tag set to false. Adding to inactiveInstancesInfoArray for alarm deletion',
+          {
+            function: 'processEC2TagEvent',
+            instanceId,
+            'autoalarm:enabled': tags['autoalarm:enabled'],
+          },
+        );
       } else if (
         tags['autoalarm:enabled'] === 'true' &&
         instanceId &&
@@ -171,21 +165,17 @@ async function processEC2TagEvent(
           state: state,
         });
         inactiveRecords.push(record);
-        log
-          .info()
-          .str('function', 'processEC2TagEvent')
-          .str('instanceId', instanceId)
-          .msg(
-            'autoalarm:enabled tag not found. Adding to inactiveInstancesInfoArray for alarm deletion',
-          );
+        log.info(
+          'autoalarm:enabled tag not found. Adding to inactiveInstancesInfoArray for alarm deletion',
+          {function: 'processEC2TagEvent', instanceId},
+        );
       }
     } catch (error) {
-      log
-        .error()
-        .str('function', 'processEC2TagEvent')
-        .str('messageId', record.messageId)
-        .err(error)
-        .msg('Error processing EC2 tag event');
+      log.error('Error processing EC2 tag event', {
+        function: 'processEC2TagEvent',
+        messageId: record.messageId,
+        err: error,
+      });
       failedRecords.push(record);
     }
   }
@@ -196,7 +186,7 @@ async function processEC2TagEvent(
         activeInstancesInfoArray,
       );
     } catch (error) {
-      log.error().err(error).msg('Error managing active EC2 instance alarms');
+      log.error('Error managing active EC2 instance alarms', {err: error});
       failedRecords.push(...activeRecords);
     }
   }
@@ -207,7 +197,7 @@ async function processEC2TagEvent(
         inactiveInstancesInfoArray,
       );
     } catch (error) {
-      log.error().err(error).msg('Error managing inactive EC2 instance alarms');
+      log.error('Error managing inactive EC2 instance alarms', {err: error});
       failedRecords.push(...inactiveRecords);
     }
   }
@@ -218,7 +208,9 @@ async function processEC2TagEvent(
 export const handler: Handler = async (
   event: SQSEvent,
 ): Promise<void | SQSBatchResponse> => {
-  log.trace().unknown('event', event).msg('Received event');
+  await loggingInit;
+
+  log.trace('Received event', {event});
   // Create an array for all the EC2 events to be stored in and passed to the processEC2Event function imported form ec2-modules.mts
   // Still need to figure out type for event objects as they can vary from event to event
   // Each entry carries the originating SQS record so failures during deferred
@@ -232,7 +224,7 @@ export const handler: Handler = async (
   const batchItemBodies: SQSRecord[] = [];
 
   if (!event.Records) {
-    log.warn().msg('No Records found in event');
+    log.warn('No Records found in event');
     throw new Error('No Records found in event');
   }
 
@@ -242,11 +234,10 @@ export const handler: Handler = async (
     try {
       parsedBody = JSON.parse(record.body);
     } catch (error) {
-      log
-        .error()
-        .str('messageId', record.messageId)
-        .err(error)
-        .msg('Failed to parse record body as JSON');
+      log.error('Failed to parse record body as JSON', {
+        messageId: record.messageId,
+        err: error,
+      });
       batchItemFailures.push({itemIdentifier: record.messageId});
       batchItemBodies.push(record);
       continue;
@@ -259,25 +250,23 @@ export const handler: Handler = async (
       typeof parsedBody === 'object' &&
       'errorMessage' in parsedBody
     ) {
-      log
-        .warn()
-        .str('messageId', record.messageId)
-        .msg('Error message found in record body');
+      log.warn('Error message found in record body', {
+        messageId: record.messageId,
+      });
       continue;
     }
 
-    log.trace().obj('body', parsedBody).msg('Processing message body');
+    log.trace('Processing message body', {body: parsedBody});
 
     try {
       const {name, action} = routeEvent(parsedBody);
 
-      log
-        .debug()
-        .str('function', 'handler')
-        .str('route', name)
-        .str('source', parsedBody.source)
-        .str('messageId', record.messageId)
-        .msg('Matched route entry');
+      log.debug('Matched route entry', {
+        function: 'handler',
+        route: name,
+        source: parsedBody.source,
+        messageId: record.messageId,
+      });
 
       switch (action.kind) {
         case 'module':
@@ -304,25 +293,24 @@ export const handler: Handler = async (
 
         case 'skip':
           if (!action.silent) {
-            log
-              .warn()
-              .str('function', 'handler')
-              .str('route', name)
-              .msg(action.message(parsedBody));
+            log.warn(action.message(parsedBody), {
+              function: 'handler',
+              route: name,
+            });
           }
           break;
 
         case 'fail':
-          log[action.level]()
-            .str('function', 'handler')
-            .str('route', name)
-            .msg(action.message(parsedBody));
+          log[action.level](action.message(parsedBody), {
+            function: 'handler',
+            route: name,
+          });
           batchItemFailures.push({itemIdentifier: record.messageId});
           batchItemBodies.push(record);
           break;
       }
     } catch (error) {
-      log.error().err(error).msg('Error processing event');
+      log.error('Error processing event', {err: error});
       batchItemFailures.push({itemIdentifier: record.messageId});
       batchItemBodies.push(record);
     }
@@ -339,7 +327,7 @@ export const handler: Handler = async (
     } catch (error) {
       // If EC2 processing throws, fail every record that contributed an EC2
       // event rather than losing the partial-batch response.
-      log.error().err(error).msg('Error processing EC2 events');
+      log.error('Error processing EC2 events', {err: error});
       for (const {record} of ec2Events) {
         batchItemFailures.push({itemIdentifier: record.messageId});
         batchItemBodies.push(record);
@@ -358,7 +346,7 @@ export const handler: Handler = async (
     } catch (error) {
       // If EC2 tag processing throws, fail every record that contributed an
       // EC2 tag event rather than losing the partial-batch response.
-      log.error().err(error).msg('Error processing EC2 tag events');
+      log.error('Error processing EC2 tag events', {err: error});
       for (const {record} of ec2TagEvents) {
         batchItemFailures.push({itemIdentifier: record.messageId});
         batchItemBodies.push(record);
@@ -367,15 +355,11 @@ export const handler: Handler = async (
   }
 
   if (batchItemFailures.length > 0) {
-    log
-      .error()
-      .str('function', 'handler')
-      .num('failedItems', batchItemFailures.length)
-      .msg('Batch item failures found');
-    log
-      .error()
-      .obj('batchItemBodies', batchItemBodies)
-      .msg('Batch item bodies');
+    log.error('Batch item failures found', {
+      function: 'handler',
+      failedItems: batchItemFailures.length,
+    });
+    log.error('Batch item bodies', {batchItemBodies});
     return {
       batchItemFailures: batchItemFailures,
     };

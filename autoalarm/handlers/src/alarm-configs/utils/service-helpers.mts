@@ -7,7 +7,7 @@
  * management (storage-path/platform-specific alarms and Prometheus rules) and
  * is intentionally not routed through {@link manageServiceAlarms}.
  */
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import type {MetricAlarmConfig, Tag} from '../../types/index.mjs';
 import type {Dimension} from '../../types/module-types.mjs';
 import {parseMetricAlarmOptions} from './alarm-config.mjs';
@@ -21,7 +21,7 @@ import {
   massDeleteAlarms,
 } from './alarm-tools.mjs';
 
-const log = logging.getLogger('service-helpers');
+const log = getLogger(['AutoAlarm', 'service-helpers']);
 
 /**
  * Returns the subset of a resource's existing alarms that should be deleted:
@@ -128,22 +128,20 @@ export async function manageServiceAlarms(
 ): Promise<void> {
   const {service, identifier, tags, configs, dimensions} = options;
 
-  log
-    .info()
-    .str('function', 'manageServiceAlarms')
-    .str('Service', service)
-    .str('Identifier', identifier)
-    .msg('Starting alarm management process');
+  log.info('Starting alarm management process', {
+    function: 'manageServiceAlarms',
+    Service: service,
+    Identifier: identifier,
+  });
 
   if (options.checkEnabled ?? true) {
     const isAlarmEnabled = tags['autoalarm:enabled'] === 'true';
     if (!isAlarmEnabled) {
-      log
-        .info()
-        .str('function', 'manageServiceAlarms')
-        .str('Service', service)
-        .str('Identifier', identifier)
-        .msg('Alarm creation disabled by tag settings');
+      log.info('Alarm creation disabled by tag settings', {
+        function: 'manageServiceAlarms',
+        Service: service,
+        Identifier: identifier,
+      });
       await deleteExistingAlarms(service, identifier, configs);
       return;
     }
@@ -152,13 +150,12 @@ export async function manageServiceAlarms(
   const alarmsToKeep = new Set<string>();
 
   for (const config of configs) {
-    log
-      .info()
-      .str('function', 'manageServiceAlarms')
-      .obj('config', config)
-      .str('Service', service)
-      .str('Identifier', identifier)
-      .msg('Processing metric configuration');
+    log.info('Processing metric configuration', {
+      function: 'manageServiceAlarms',
+      config,
+      Service: service,
+      Identifier: identifier,
+    });
 
     const tagValue = tags[`autoalarm:${config.tagKey}`];
     const updatedDefaults = parseMetricAlarmOptions(
@@ -168,16 +165,16 @@ export async function manageServiceAlarms(
 
     if (config.defaultCreate || tagValue !== undefined) {
       const isAnomaly = config.tagKey.includes('anomaly');
-      log
-        .info()
-        .str('function', 'manageServiceAlarms')
-        .str('Service', service)
-        .str('Identifier', identifier)
-        .msg(
-          isAnomaly
-            ? 'Tag key indicates anomaly alarm. Handling anomaly alarms'
-            : 'Tag key indicates static alarm. Handling static alarms',
-        );
+      log.info(
+        isAnomaly
+          ? 'Tag key indicates anomaly alarm. Handling anomaly alarms'
+          : 'Tag key indicates static alarm. Handling static alarms',
+        {
+          function: 'manageServiceAlarms',
+          Service: service,
+          Identifier: identifier,
+        },
+      );
       const alarmHandler = isAnomaly ? handleAnomalyAlarms : handleStaticAlarms;
       const alarmNames = await alarmHandler(
         config,
@@ -192,15 +189,15 @@ export async function manageServiceAlarms(
         alarmsToKeep.add(alarmName);
       });
     } else {
-      log
-        .info()
-        .str('function', 'manageServiceAlarms')
-        .str('Service', service)
-        .str('Identifier', identifier)
-        .str('tagKey', config.tagKey)
-        .msg(
-          'No default or overridden alarm values. Marking alarms for deletion.',
-        );
+      log.info(
+        'No default or overridden alarm values. Marking alarms for deletion.',
+        {
+          function: 'manageServiceAlarms',
+          Service: service,
+          Identifier: identifier,
+          tagKey: config.tagKey,
+        },
+      );
     }
   }
 
@@ -234,21 +231,19 @@ export async function manageServiceAlarms(
     alarmsToKeep,
   );
 
-  log
-    .info()
-    .str('function', 'manageServiceAlarms')
-    .str('Service', service)
-    .str('Identifier', identifier)
-    .obj('alarms to delete', alarmsToDelete)
-    .msg('Deleting alarms that are no longer needed');
+  log.info('Deleting alarms that are no longer needed', {
+    function: 'manageServiceAlarms',
+    Service: service,
+    Identifier: identifier,
+    'alarms to delete': alarmsToDelete,
+  });
   await massDeleteAlarms(alarmsToDelete);
 
-  log
-    .info()
-    .str('function', 'manageServiceAlarms')
-    .str('Service', service)
-    .str('Identifier', identifier)
-    .msg('Finished alarm management process');
+  log.info('Finished alarm management process', {
+    function: 'manageServiceAlarms',
+    Service: service,
+    Identifier: identifier,
+  });
 }
 
 /**
@@ -273,23 +268,21 @@ export async function fetchResourceTags(
   try {
     const tags = await fetchFn();
 
-    log
-      .info()
-      .str('function', 'fetchResourceTags')
-      .str('Service', service)
-      .str('ResourceId', resourceId)
-      .str('tags', JSON.stringify(tags))
-      .msg(`Fetched ${service} tags`);
+    log.info(`Fetched ${service} tags`, {
+      function: 'fetchResourceTags',
+      Service: service,
+      ResourceId: resourceId,
+      tags: JSON.stringify(tags),
+    });
 
     return tags;
   } catch (error) {
-    log
-      .error()
-      .str('function', 'fetchResourceTags')
-      .str('Service', service)
-      .str('ResourceId', resourceId)
-      .err(error)
-      .msg(`Error fetching ${service} tags`);
+    log.error(`Error fetching ${service} tags`, {
+      function: 'fetchResourceTags',
+      Service: service,
+      ResourceId: resourceId,
+      err: error,
+    });
     throw error;
   }
 }
@@ -321,12 +314,11 @@ export function findArnInEvent(
   // 1) Find where the ARN starts.
   const startIndex = eventString.indexOf(arnPrefix);
   if (startIndex === -1) {
-    const entry = notFoundLogLevel === 'debug' ? log.debug() : log.error();
-    entry
-      .str('function', 'findArnInEvent')
-      .str('arnPrefix', arnPrefix)
-      .str('event', eventString)
-      .msg('No ARN matching prefix found in event');
+    log[notFoundLogLevel]('No ARN matching prefix found in event', {
+      function: 'findArnInEvent',
+      arnPrefix,
+      event: eventString,
+    });
     return '';
   }
 
@@ -334,23 +326,18 @@ export function findArnInEvent(
   const tail = eventString.slice(startIndex);
   const arnMatch = tail.match(/^[^\s"]+/);
   if (!arnMatch) {
-    log
-      .error()
-      .str('function', 'findArnInEvent')
-      .str('arnPrefix', arnPrefix)
-      .str('event', eventString)
-      .msg('No ending delimiter found for ARN');
+    log.error('No ending delimiter found for ARN', {
+      function: 'findArnInEvent',
+      arnPrefix,
+      event: eventString,
+    });
     return '';
   }
 
   // 3) Extract the ARN
   const arn = arnMatch[0];
 
-  log
-    .info()
-    .str('function', 'findArnInEvent')
-    .str('arn', arn)
-    .msg('Extracted ARN from event');
+  log.info('Extracted ARN from event', {function: 'findArnInEvent', arn});
 
   return arn;
 }

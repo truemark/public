@@ -10,7 +10,7 @@ import {
   PutTargetsCommand,
   RemoveTargetsCommand,
 } from '@aws-sdk/client-eventbridge';
-import * as logging from '@nr1e/logging';
+import {getLogger, initialize} from '@nr1e/logging';
 import type {
   Handler,
   SQSBatchItemFailure,
@@ -19,17 +19,13 @@ import type {
   SQSRecord,
 } from 'aws-lambda';
 import * as crypto from 'crypto';
+import {parseLogLevel} from './log-level.js';
 
 // Initialize logging
-const level = process.env.LOG_LEVEL || 'info';
-if (!logging.isLevel(level)) {
-  throw new Error(`Invalid log level: ${level}`);
-}
-const log = logging.initialize({
-  svc: 'AutoAlarm',
-  name: 'realarm-event-rule-handler',
-  level,
+const loggingInit = initialize({
+  level: parseLogLevel(process.env.LOG_LEVEL || 'info'),
 });
+const log = getLogger(['AutoAlarm', 'realarm-event-rule-handler']);
 
 // Configuration constants
 const TAG_KEY = 'autoalarm:re-alarm-minutes';
@@ -93,29 +89,27 @@ async function deleteEventBridgeRule(alarmName: string): Promise<void> {
       }),
     );
 
-    log
-      .info()
-      .str('function', 'deleteEventBridgeRule')
-      .str('ruleName', ruleName)
-      .msg('Successfully deleted EventBridge rule');
+    log.info('Successfully deleted EventBridge rule', {
+      function: 'deleteEventBridgeRule',
+      ruleName,
+    });
   } catch (error) {
     // Deleting a rule that was never created (e.g. an opt-out tag on an alarm
     // that never had an override schedule) is the common case - treat it as a
     // successful no-op instead of failing the record.
     if (error instanceof Error && error.name === 'ResourceNotFoundException') {
-      log
-        .debug()
-        .str('function', 'deleteEventBridgeRule')
-        .str('alarmName', alarmName)
-        .str('ruleName', ruleName)
-        .msg('Rule did not exist - nothing to delete');
+      log.debug('Rule did not exist - nothing to delete', {
+        function: 'deleteEventBridgeRule',
+        alarmName,
+        ruleName,
+      });
       return;
     }
-    log
-      .error()
-      .str('function', 'deleteEventBridgeRule')
-      .str('alarmName', alarmName)
-      .msg(`Error deleting rule: ${error}`);
+    log.error('Error deleting rule', {
+      function: 'deleteEventBridgeRule',
+      alarmName,
+      err: error,
+    });
     throw error;
   }
 }
@@ -168,18 +162,17 @@ async function createEventBridgeRule(
       }),
     );
 
-    log
-      .info()
-      .str('function', 'createEventBridgeRule')
-      .str('ruleName', ruleName)
-      .msg(`Created rule: ${ruleName}`);
+    log.info('Created rule: {ruleName}', {
+      function: 'createEventBridgeRule',
+      ruleName,
+    });
   } catch (error) {
-    log
-      .error()
-      .str('function', 'createEventBridgeRule')
-      .str('alarmName', alarmName)
-      .str('functionArn', functionArn)
-      .msg(`Error creating rule: ${error}`);
+    log.error('Error creating rule', {
+      function: 'createEventBridgeRule',
+      alarmName,
+      functionArn,
+      err: error,
+    });
     throw error;
   }
 }
@@ -221,7 +214,9 @@ function validateEvent(event: {
 export const handler: Handler = async (
   event: SQSEvent,
 ): Promise<SQSBatchResponse> => {
-  log.trace().unknown('event', event).msg('Received event');
+  await loggingInit;
+
+  log.trace('Received event', {event});
 
   /**
    * Create batch item failures array to store any failed items from the batch.
@@ -232,7 +227,7 @@ export const handler: Handler = async (
   const actualEvent = 'event' in event ? (event as any).event : event;
 
   if (!actualEvent?.Records) {
-    log.warn().unknown('rawEvent', event).msg('No Records found in event');
+    log.warn('No Records found in event', {rawEvent: event});
     // Instead of throwing, return the event as failed
     return {
       batchItemFailures: [{itemIdentifier: 'entire-batch'}],
@@ -243,10 +238,9 @@ export const handler: Handler = async (
     try {
       // Check if the record body contains an error message
       if (record.body && record.body.includes('errorMessage')) {
-        log
-          .error()
-          .str('messageId', record.messageId)
-          .msg('Error message found in record body');
+        log.error('Error message found in record body', {
+          messageId: record.messageId,
+        });
         batchItemFailures.push({itemIdentifier: record.messageId});
         batchItemBodies.push(record);
         continue;
@@ -254,7 +248,7 @@ export const handler: Handler = async (
 
       // Parse the body of the SQS message
       const event = JSON.parse(record.body);
-      log.trace().obj('body', event).msg('Processing message body');
+      log.trace('Processing message body', {body: event});
 
       // Validate event structure and convert tags format
       const {resourceARN, tags} = validateEvent(event);
@@ -269,21 +263,19 @@ export const handler: Handler = async (
         }),
       );
 
-      log
-        .info()
-        .str('function', 'handler')
-        .str('resourceARN', resourceARN)
-        .obj('MetricAlarms', MetricAlarms)
-        .msg('Alarm details');
+      log.info('Alarm details', {
+        function: 'handler',
+        resourceARN,
+        MetricAlarms,
+      });
 
       // DescribeAlarms returns MetricAlarms: [] (truthy) for nonexistent
       // alarms, so we must check the length to detect "not found".
       if (!MetricAlarms?.length) {
-        log
-          .info()
-          .str('function', 'handler')
-          .str('resourceARN', resourceARN)
-          .msg('Alarm not found. Deleting any associated eventbridge rules');
+        log.info('Alarm not found. Deleting any associated eventbridge rules', {
+          function: 'handler',
+          resourceARN,
+        });
         await deleteEventBridgeRule(alarmName);
         continue; // Continue to next record instead of returning
       }
@@ -301,11 +293,10 @@ export const handler: Handler = async (
         enabledTag.Value &&
         enabledTag.Value.toLowerCase() === 'false'
       ) {
-        log
-          .info()
-          .str('function', 'handler')
-          .str('resourceARN', resourceARN)
-          .msg('Re-alarm explicitly disabled - deleting existing rule');
+        log.info('Re-alarm explicitly disabled - deleting existing rule', {
+          function: 'handler',
+          resourceARN,
+        });
 
         await deleteEventBridgeRule(alarmName);
         continue; // Continue to next record instead of returning
@@ -313,11 +304,10 @@ export const handler: Handler = async (
 
       // Validate minutes value
       if (!minutes || minutes <= 0 || !Number.isInteger(minutes)) {
-        log
-          .info()
-          .str('function', 'handler')
-          .str('resourceARN', resourceARN)
-          .msg('Invalid or missing tag value - deleting existing rule');
+        log.info('Invalid or missing tag value - deleting existing rule', {
+          function: 'handler',
+          resourceARN,
+        });
 
         // Delete the rule if tag is invalid or missing
         await deleteEventBridgeRule(alarmName);
@@ -326,16 +316,16 @@ export const handler: Handler = async (
 
       // Enforce schedule bounds - treat out-of-bounds values as invalid
       if (minutes < MIN_REALARM_MINUTES || minutes > MAX_REALARM_MINUTES) {
-        log
-          .warn()
-          .str('function', 'handler')
-          .str('resourceARN', resourceARN)
-          .num('minutes', minutes)
-          .num('minMinutes', MIN_REALARM_MINUTES)
-          .num('maxMinutes', MAX_REALARM_MINUTES)
-          .msg(
-            'Tag value outside allowed bounds - treating as invalid and deleting existing rule',
-          );
+        log.warn(
+          'Tag value outside allowed bounds - treating as invalid and deleting existing rule',
+          {
+            function: 'handler',
+            resourceARN,
+            minutes,
+            minMinutes: MIN_REALARM_MINUTES,
+            maxMinutes: MAX_REALARM_MINUTES,
+          },
+        );
 
         await deleteEventBridgeRule(alarmName);
         continue; // Continue to next record instead of returning
@@ -344,25 +334,22 @@ export const handler: Handler = async (
       // Create/update the EventBridge rule with the specified schedule
       await createEventBridgeRule(alarmName, minutes, targetFunctionArn!);
     } catch (error) {
-      log
-        .error()
-        .str('function', 'handler')
-        .str('messageId', record.messageId)
-        .unknown('error', error)
-        .msg('Error processing record');
+      log.error('Error processing record', {
+        function: 'handler',
+        messageId: record.messageId,
+        error,
+      });
       batchItemFailures.push({itemIdentifier: record.messageId});
       batchItemBodies.push(record);
     }
   }
 
   if (batchItemFailures.length > 0) {
-    log
-      .info()
-      .str('function', 'handler')
-      .num('failedItems', batchItemFailures.length)
-      .obj('failedItems', batchItemFailures)
-      .obj('batchItemBodies', batchItemBodies)
-      .msg('Reporting failed items for partial batch processing');
+    log.info('Reporting failed items for partial batch processing', {
+      function: 'handler',
+      failedItems: batchItemFailures,
+      batchItemBodies,
+    });
   }
 
   // Always return the batchItemFailures, which will be empty if all succeeded

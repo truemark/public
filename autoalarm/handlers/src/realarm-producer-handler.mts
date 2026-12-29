@@ -15,10 +15,11 @@ import {
   type SendMessageBatchRequestEntry,
   SQSClient,
 } from '@aws-sdk/client-sqs';
-import * as logging from '@nr1e/logging';
+import {getLogger, initialize} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import type {Handler} from 'aws-lambda';
 import * as crypto from 'crypto';
+import {parseLogLevel} from './log-level.js';
 import {
   buildReAlarmTagSets,
   parseOverrideMinutes,
@@ -47,15 +48,10 @@ const taggingApi = new ResourceGroupsTaggingAPIClient({
 });
 
 // Set up logging configuration with fallback to 'info' level
-const level = process.env.LOG_LEVEL || 'info';
-if (!logging.isLevel(level)) {
-  throw new Error(`Invalid log level: ${level}`);
-}
-const log = logging.initialize({
-  svc: 'AutoAlarm',
-  name: 'realarm-producer',
-  level,
+const loggingInit = initialize({
+  level: parseLogLevel(process.env.LOG_LEVEL || 'info'),
 });
+const log = getLogger(['AutoAlarm', 'realarm-producer']);
 
 const PAGE_SIZE = 100;
 const SQS_BATCH_SIZE = 10;
@@ -106,18 +102,16 @@ function resetMetrics() {
 
 function logMetricsSummary() {
   const duration = Date.now() - metrics.startTime;
-  log
-    .info()
-    .str('function', 'logMetricsSummary')
-    .num('totalApiCalls', metrics.totalCalls)
-    .num('throttlingErrors', metrics.throttlingErrors)
-    .num('totalErrors', metrics.totalErrors)
-    .num('durationMs', duration)
-    .num(
-      'callsPerSecond',
-      (metrics.totalCalls / (duration / 1000)).toFixed(2) as unknown as number,
-    )
-    .msg('API call metrics summary');
+  log.info('API call metrics summary', {
+    function: 'logMetricsSummary',
+    totalApiCalls: metrics.totalCalls,
+    throttlingErrors: metrics.throttlingErrors,
+    totalErrors: metrics.totalErrors,
+    durationMs: duration,
+    callsPerSecond: (metrics.totalCalls / (duration / 1000)).toFixed(
+      2,
+    ) as unknown as number,
+  });
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -178,25 +172,22 @@ async function fetchReAlarmTagSets(): Promise<ReAlarmTagSets> {
       if (isThrottlingError(error)) {
         metrics.throttlingErrors++;
       }
-      log
-        .error()
-        .str('function', 'fetchReAlarmTagSets')
-        .str('tagKey', tagKey)
-        .str('error', String(error))
-        .msg('Failed to fetch tagged alarms from Resource Groups Tagging API');
+      log.error(
+        'Failed to fetch tagged alarms from Resource Groups Tagging API',
+        {function: 'fetchReAlarmTagSets', tagKey, error: String(error)},
+      );
       throw error;
     }
   }
 
   const tagSets = buildReAlarmTagSets(mappings);
 
-  log
-    .info()
-    .str('function', 'fetchReAlarmTagSets')
-    .num('taggedResources', mappings.length)
-    .num('excludedArns', tagSets.excludedArns.size)
-    .num('overrideArns', tagSets.overrideByArn.size)
-    .msg('Built ReAlarm exclusion/override sets from Tagging API');
+  log.info('Built ReAlarm exclusion/override sets from Tagging API', {
+    function: 'fetchReAlarmTagSets',
+    taggedResources: mappings.length,
+    excludedArns: tagSets.excludedArns.size,
+    overrideArns: tagSets.overrideByArn.size,
+  });
 
   return tagSets;
 }
@@ -233,13 +224,12 @@ async function fetchAlarmTagFacts(
     if (isThrottlingError(error)) {
       metrics.throttlingErrors++;
     }
-    log
-      .error()
-      .str('function', 'fetchAlarmTagFacts')
-      .str('alarmName', alarmName)
-      .str('alarmArn', alarmArn)
-      .str('error', String(error))
-      .msg('Failed to fetch tags for override alarm');
+    log.error('Failed to fetch tags for override alarm', {
+      function: 'fetchAlarmTagFacts',
+      alarmName,
+      alarmArn,
+      error: String(error),
+    });
     throw error;
   }
 }
@@ -252,42 +242,35 @@ async function getOverriddenAlarm(alarmName: string): Promise<MetricAlarm[]> {
     );
 
     if (!response.MetricAlarms?.length) {
-      log
-        .info()
-        .str('function', 'getOverriddenAlarm')
-        .str('alarmName', alarmName)
-        .msg('Alarm not found');
+      log.info('Alarm not found', {function: 'getOverriddenAlarm', alarmName});
       return [];
     }
 
     // Check if the alarm needs processing by verifying it's not already in OK state
     const alarm = response.MetricAlarms[0];
     if (alarm.StateValue === 'OK') {
-      log
-        .info()
-        .str('function', 'getOverriddenAlarm')
-        .str('alarmName', alarmName)
-        .str('currentState', alarm.StateValue || 'UNKNOWN')
-        .msg('Override alarm already in OK state, skipping');
+      log.info('Override alarm already in OK state, skipping', {
+        function: 'getOverriddenAlarm',
+        alarmName,
+        currentState: alarm.StateValue || 'UNKNOWN',
+      });
       return [];
     }
 
     // If we get here, the alarm needs processing
-    log
-      .info()
-      .str('function', 'getOverriddenAlarm')
-      .str('alarmName', alarmName)
-      .str('currentState', alarm.StateValue || 'UNKNOWN')
-      .msg('Found override alarm requiring processing');
+    log.info('Found override alarm requiring processing', {
+      function: 'getOverriddenAlarm',
+      alarmName,
+      currentState: alarm.StateValue || 'UNKNOWN',
+    });
 
     return response.MetricAlarms;
   } catch (error) {
-    log
-      .error()
-      .str('function', 'getOverriddenAlarm')
-      .str('alarmName', alarmName)
-      .str('error', String(error))
-      .msg('Failed to fetch override alarm');
+    log.error('Failed to fetch override alarm', {
+      function: 'getOverriddenAlarm',
+      alarmName,
+      error: String(error),
+    });
     throw error;
   }
 }
@@ -302,36 +285,33 @@ async function sendAlarmsToSQS(
   const alarmsToProcess = alarms.filter((alarm) => {
     const isNotOk = alarm.StateValue !== 'OK';
     if (!isNotOk) {
-      log
-        .debug()
-        .str('function', 'sendAlarmsToSQS')
-        .str('alarmName', alarm.AlarmName || '')
-        .str('state', alarm.StateValue || '')
-        .msg('Skipping alarm already in OK state');
+      log.debug('Skipping alarm already in OK state', {
+        function: 'sendAlarmsToSQS',
+        alarmName: alarm.AlarmName || '',
+        state: alarm.StateValue || '',
+      });
     }
     return isNotOk;
   });
 
   // Early return if no alarms need processing
   if (alarmsToProcess.length === 0) {
-    log
-      .info()
-      .num('skippedAlarms', alarms.length)
-      .msg('No alarms need processing - all in OK state');
+    log.info('No alarms need processing - all in OK state', {
+      skippedAlarms: alarms.length,
+    });
     return;
   }
 
   // Process alarms in batches for efficiency
   const batches = chunk(alarmsToProcess, SQS_BATCH_SIZE);
 
-  log
-    .info()
-    .str('function', 'sendAlarmsToSQS')
-    .num('totalAlarms', alarmsToProcess.length)
-    .num('skippedAlarms', alarms.length - alarmsToProcess.length)
-    .num('totalBatches', batches.length)
-    .str('isOverride', String(isOverride))
-    .msg('Starting to send alarms to SQS');
+  log.info('Starting to send alarms to SQS', {
+    function: 'sendAlarmsToSQS',
+    totalAlarms: alarmsToProcess.length,
+    skippedAlarms: alarms.length - alarmsToProcess.length,
+    totalBatches: batches.length,
+    isOverride: String(isOverride),
+  });
 
   // Create hash for unique message id
   const messageHash = (alarm: string): string => {
@@ -387,12 +367,11 @@ async function sendAlarmsToSQS(
         metrics.throttlingErrors++;
       }
 
-      log
-        .error()
-        .str('function', 'sendAlarmsToSQS')
-        .num('batchIndex', batchIndex)
-        .str('error', String(error))
-        .msg('Failed to send batch to SQS');
+      log.error('Failed to send batch to SQS', {
+        function: 'sendAlarmsToSQS',
+        batchIndex,
+        error: String(error),
+      });
       throw error;
     }
   };
@@ -413,19 +392,17 @@ async function sendAlarmsToSQS(
 }
 
 export const handler: Handler = async (event: any): Promise<void> => {
+  await loggingInit;
+
   // Extract the actual event data from the nested structure
   const eventData = event.event || event; // Fallback to the original event if not nested
 
-  log
-    .trace()
-    .str('function', 'handler')
-    .unknown('event', event)
-    .str(
-      'isOverrideAlarm',
-      eventData['reAlarmOverride-AlarmName'] ? 'true' : 'false',
-    )
-    .str('overrideAlarmName', eventData['reAlarmOverride-AlarmName'] ?? '')
-    .msg('Received event');
+  log.trace('Received event', {
+    function: 'handler',
+    event,
+    isOverrideAlarm: eventData['reAlarmOverride-AlarmName'] ? 'true' : 'false',
+    overrideAlarmName: eventData['reAlarmOverride-AlarmName'] ?? '',
+  });
 
   if (!process.env.CONSUMER_QUEUE_URL) {
     throw new Error('CONSUMER_QUEUE_URL environment variable is required');
@@ -505,24 +482,22 @@ export const handler: Handler = async (event: any): Promise<void> => {
           );
         }
 
-        log
-          .info()
-          .str('function', 'handler')
-          .num('processedAlarms', totalAlarms)
-          .num('skippedExcluded', skippedExcluded)
-          .num('skippedOverride', skippedOverride)
-          .msg('Processed page of alarms');
+        log.info('Processed page of alarms', {
+          function: 'handler',
+          processedAlarms: totalAlarms,
+          skippedExcluded,
+          skippedOverride,
+        });
       }
     }
 
     logMetricsSummary();
   } catch (error) {
-    log
-      .error()
-      .str('function', 'handler')
-      .str('error', String(error))
-      .num('processedAlarms', totalAlarms)
-      .msg('Failed to process alarms');
+    log.error('Failed to process alarms', {
+      function: 'handler',
+      error: String(error),
+      processedAlarms: totalAlarms,
+    });
     throw error;
   }
 };
