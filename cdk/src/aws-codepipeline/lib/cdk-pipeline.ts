@@ -225,9 +225,10 @@ export interface CdkPipelineProps {
   readonly publishAssetsInParallel?: boolean;
 
   /**
-   * Package manager to use when executing CDK.
+   * Package manager to use when executing CDK. Yarn is only supported when
+   * commands is set.
    *
-   * @default NodePackageManager.PNPM
+   * @default NodePackageManager.NPM
    */
   readonly packageManager?: NodePackageManager;
 
@@ -361,6 +362,14 @@ export class CdkPipeline extends Construct {
     const cdkDirectory = props.cdkDirectory ?? '.';
 
     let commands: string[] | undefined = props.commands;
+    if (
+      commands === undefined &&
+      props.packageManager === NodePackageManager.YARN
+    ) {
+      throw new Error(
+        'NodePackageManager.YARN has no default commands. Set the commands property to use yarn.',
+      );
+    }
     if (
       commands === undefined &&
       props.packageManager === NodePackageManager.PNPM
