@@ -10,10 +10,10 @@ import {
   FirehoseClient,
   ProcessorType,
 } from '@aws-sdk/client-firehose';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {getAccountId} from './sts-helper.mjs';
 
-const log = logging.getLogger('firehose-helper');
+const log = getLogger(['AutoLog', 'firehose-helper']);
 const client = new FirehoseClient({});
 const logClient = new CloudWatchLogsClient({});
 
@@ -118,11 +118,7 @@ export async function getDeliveryStream(
         bucketArn: s3?.BucketARN,
         prefix: s3?.Prefix,
       };
-      log
-        .trace()
-        .unknown('details', details)
-        .str('name', name)
-        .msg('Retrieved delivery stream');
+      log.trace('Retrieved delivery stream', {details, name});
       return details;
     }
   } catch (e) {
@@ -171,13 +167,12 @@ async function createLogStream(logGroupName: string, logStreamName: string) {
   });
   try {
     const response = await logClient.send(command);
-    log.trace().obj('response', response).msg('Created log stream');
+    log.trace('Created log stream', {response});
   } catch (e) {
     if ((e as Error).name === 'ResourceAlreadyExistsException') {
-      log
-        .trace()
-        .str('logStreamName', logStreamName)
-        .msg('Log stream already exists, skipping creation.');
+      log.trace('Log stream already exists, skipping creation.', {
+        logStreamName,
+      });
     } else {
       throw e;
     }
@@ -186,7 +181,7 @@ async function createLogStream(logGroupName: string, logStreamName: string) {
 export async function createDeliveryStream(
   props: CreateDeliveryStreamProps,
 ): Promise<string> {
-  log.debug().obj('props', props).msg('Creating delivery stream');
+  log.debug('Creating delivery stream', {props});
   await createLogStream(props.logGroupName, props.name);
   const command = new CreateDeliveryStreamCommand({
     DeliveryStreamName: props.name,
@@ -246,7 +241,7 @@ export async function createDeliveryStream(
     ],
   });
   const response = await client.send(command);
-  log.trace().obj('response', response).msg('Created delivery stream');
+  log.trace('Created delivery stream', {response});
   if (response.DeliveryStreamARN === undefined) {
     throw new Error('Delivery stream ARN is undefined');
   }

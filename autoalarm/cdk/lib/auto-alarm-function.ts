@@ -11,22 +11,19 @@ import {
  * Matches an error line from either of the two sources a function has, as one
  * regular expression over the raw text of the log event.
  *
- * `ERROR` covers lines the handlers do not write themselves: the Lambda
- * runtime reporting an uncaught exception (`"level":"ERROR"`), and a
- * dependency printing the word, which Lambda records at INFO when it comes
- * through `console.log`. A match on the level field alone would miss the
- * second kind.
+ * `ERROR` covers the handlers' own errors and the Lambda runtime reporting an
+ * uncaught exception, both written as `"level":"ERROR"`, and a dependency
+ * printing the word, which Lambda records at INFO when it comes through
+ * `console.log`. A match on the level field alone would miss the last kind.
  *
- * `"level":50` and `"level":60` cover the handlers' own errors. They log
- * through pino, which writes a numeric level (50 = error, 60 = fatal) and
- * messages such as "Error deleting alarms". Filter patterns are case
- * sensitive, so the word alone would miss every one of them.
+ * `"level":"FATAL"` covers the handlers' fatal lines, which need not contain
+ * the word `ERROR`.
  *
  * The quote is written as `\x22` because CloudWatch's regex syntax accepts no
  * literal double quote. A log group may have at most 5 filters that use a
  * regex; each function's group has this one.
  */
-export const ERROR_LOG_PATTERN = '%ERROR|\\x22level\\x22:[56]0%';
+export const ERROR_LOG_PATTERN = '%ERROR|\\x22level\\x22:\\x22FATAL\\x22%';
 
 /**
  * Builds the name shared by a function's log group and its log metric.

@@ -6,7 +6,7 @@ import {
   TargetGroupNotFoundException,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
 import * as arnparser from '@aws-sdk/util-arn-parser';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import {TARGET_GROUP_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
@@ -16,7 +16,7 @@ import {
 } from '../alarm-configs/utils/index.mjs';
 import type {Tag} from '../types/index.mjs';
 
-const log: logging.Logger = logging.getLogger('targetgroup-modules');
+const log = getLogger(['AutoAlarm', 'targetgroup-modules']);
 const region = process.env.AWS_REGION;
 const retryStrategy = new ConfiguredRetryStrategy(20);
 const elbClient: ElasticLoadBalancingV2Client =
@@ -57,14 +57,14 @@ async function manageTGAlarms(
   // manageServiceAlarms, and the missing-LB guard only skips alarm creation
   // when alarms are enabled.
   if (tags['autoalarm:enabled'] === 'true' && !loadBalancerName) {
-    log
-      .warn()
-      .str('function', 'manageTGAlarms')
-      .str('TargetGroupName', targetGroupName)
-      .str('LoadBalancerName', loadBalancerName)
-      .msg(
-        'Load balancer name not found but required, skipping alarm creation',
-      );
+    log.warn(
+      'Load balancer name not found but required, skipping alarm creation',
+      {
+        function: 'manageTGAlarms',
+        TargetGroupName: targetGroupName,
+        LoadBalancerName: loadBalancerName,
+      },
+    );
     return;
   }
 
@@ -84,11 +84,10 @@ export async function manageInactiveTGAlarms(targetGroupName: string) {
   try {
     await deleteExistingAlarms('TG', targetGroupName, metricConfigs);
   } catch (e) {
-    log
-      .error()
-      .str('function', 'manageInactiveTGAlarms')
-      .err(e)
-      .msg(`Error deleting target group alarms: ${e}`);
+    log.error('Error deleting target group alarms', {
+      function: 'manageInactiveTGAlarms',
+      err: e,
+    });
     throw new Error(`Error deleting target group alarms: ${e}`);
   }
 }
@@ -108,13 +107,12 @@ export async function parseTGEventAndCreateAlarms(event: any): Promise<{
       targetGroupArn = event.resources[0];
       eventType = 'Target Group TagChange';
       tags = event.detail.tags || {};
-      log
-        .info()
-        .str('function', 'parseTGEventAndCreateAlarms')
-        .str('eventType', eventType)
-        .str('targetGroupArn', targetGroupArn)
-        .str('changedTags', JSON.stringify(event.detail['changed-tag-keys']))
-        .msg('Processing Tag Change event');
+      log.info('Processing Tag Change event', {
+        function: 'parseTGEventAndCreateAlarms',
+        eventType,
+        targetGroupArn,
+        changedTags: JSON.stringify(event.detail['changed-tag-keys']),
+      });
       break;
 
     case 'AWS API Call via CloudTrail':
@@ -123,50 +121,45 @@ export async function parseTGEventAndCreateAlarms(event: any): Promise<{
           targetGroupArn =
             event.detail.responseElements?.targetGroups[0]?.targetGroupArn;
           eventType = 'Create';
-          log
-            .info()
-            .str('function', 'parseTGEventAndCreateAlarms')
-            .str('eventType', 'Create')
-            .str('targetGroupArn', targetGroupArn)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing CreateTargetGroup event');
+          log.info('Processing CreateTargetGroup event', {
+            function: 'parseTGEventAndCreateAlarms',
+            eventType: 'Create',
+            targetGroupArn,
+            requestId: event.detail.requestID,
+          });
           if (!targetGroupArn) {
-            log
-              .warn()
-              .str('function', 'parseTGEventAndCreateAlarms')
-              .str('eventType', 'Create')
-              .msg('TargetGroupArn not found in CreateTargetGroup event');
+            log.warn('TargetGroupArn not found in CreateTargetGroup event', {
+              function: 'parseTGEventAndCreateAlarms',
+              eventType: 'Create',
+            });
           }
           break;
 
         case 'DeleteTargetGroup':
           targetGroupArn = event.detail.requestParameters?.targetGroupArn;
           eventType = 'Delete';
-          log
-            .info()
-            .str('function', 'parseTGEventAndCreateAlarms')
-            .str('eventType', 'Delete')
-            .str('targetGroupArn', targetGroupArn)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing DeleteTargetGroup event');
+          log.info('Processing DeleteTargetGroup event', {
+            function: 'parseTGEventAndCreateAlarms',
+            eventType: 'Delete',
+            targetGroupArn,
+            requestId: event.detail.requestID,
+          });
           break;
 
         default:
-          log
-            .warn()
-            .str('function', 'parseTGEventAndCreateAlarms')
-            .str('eventName', event.detail.eventName)
-            .str('requestId', event.detail.requestID)
-            .msg('Unexpected CloudTrail event type');
+          log.warn('Unexpected CloudTrail event type', {
+            function: 'parseTGEventAndCreateAlarms',
+            eventName: event.detail.eventName,
+            requestId: event.detail.requestID,
+          });
       }
       break;
 
     default:
-      log
-        .warn()
-        .str('function', 'parseTGEventAndCreateAlarms')
-        .str('detail-type', event['detail-type'])
-        .msg('Unexpected event type');
+      log.warn('Unexpected event type', {
+        function: 'parseTGEventAndCreateAlarms',
+        'detail-type': event['detail-type'],
+      });
   }
 
   // Failed CloudTrail events (e.g. AccessDenied on CreateTargetGroup) carry no
@@ -175,13 +168,10 @@ export async function parseTGEventAndCreateAlarms(event: any): Promise<{
   // arnparser.parse() would throw on the undefined/empty value and poison-pill
   // the record into the DLQ.
   if (!targetGroupArn) {
-    log
-      .warn()
-      .str('function', 'parseTGEventAndCreateAlarms')
-      .str('eventType', eventType)
-      .msg(
-        'No target group ARN resolved from event; skipping alarm management',
-      );
+    log.warn(
+      'No target group ARN resolved from event; skipping alarm management',
+      {function: 'parseTGEventAndCreateAlarms', eventType},
+    );
     return {targetGroupArn: '', eventType, tags};
   }
 
@@ -195,11 +185,10 @@ export async function parseTGEventAndCreateAlarms(event: any): Promise<{
    * Delete alarms if a TG is deleted
    */
   if (eventType === 'Delete') {
-    log
-      .info()
-      .str('function', 'parseTGEventAndCreateAlarms')
-      .str('targetGroupArn', targetGroupArn)
-      .msg('Starting to manage inactive target group alarms');
+    log.info('Starting to manage inactive target group alarms', {
+      function: 'parseTGEventAndCreateAlarms',
+      targetGroupArn,
+    });
     await manageInactiveTGAlarms(targetGroupName);
     return {targetGroupArn, eventType, tags};
   }
@@ -218,21 +207,17 @@ export async function parseTGEventAndCreateAlarms(event: any): Promise<{
     );
   } catch (e) {
     if (e instanceof TargetGroupNotFoundException) {
-      log
-        .warn()
-        .str('function', 'parseTGEventAndCreateAlarms')
-        .str('targetGroupArn', targetGroupArn)
-        .msg(
-          'Target group not found — likely deleted before this stale event was processed; skipping alarm management.',
-        );
+      log.warn(
+        'Target group not found — likely deleted before this stale event was processed; skipping alarm management.',
+        {function: 'parseTGEventAndCreateAlarms', targetGroupArn},
+      );
       return {targetGroupArn, eventType, tags};
     }
-    log
-      .error()
-      .str('function', 'parseTGEventAndCreateAlarms')
-      .err(e)
-      .str('targetGroupArn', targetGroupArn)
-      .msg('Error fetching target group.');
+    log.error('Error fetching target group.', {
+      function: 'parseTGEventAndCreateAlarms',
+      err: e,
+      targetGroupArn,
+    });
     // Rethrow so the record is retried instead of acknowledged with the
     // target group's alarms unmanaged.
     throw e;
@@ -268,30 +253,25 @@ export async function parseTGEventAndCreateAlarms(event: any): Promise<{
    * This Logs a warning while still allowing the program to finish running and address other workflows for eligible TGs
    */
   if (!loadBalancerArn) {
-    log
-      .warn()
-      .str('function', 'parseTGEventAndCreateAlarms')
-      .str('targetGroupArn', targetGroupArn)
-      .msg(
-        'Load balancer ARN not found. Target Group Alarms require an associated Load Balancer. No Alarms will be created.',
-      );
+    log.warn(
+      'Load balancer ARN not found. Target Group Alarms require an associated Load Balancer. No Alarms will be created.',
+      {function: 'parseTGEventAndCreateAlarms', targetGroupArn},
+    );
   }
 
   if (!targetGroupName) {
-    log
-      .error()
-      .str('function', 'parseTGEventAndCreateAlarms')
-      .str('targetGroupArn', targetGroupArn)
-      .msg('Extracted target group name is empty');
+    log.error('Extracted target group name is empty', {
+      function: 'parseTGEventAndCreateAlarms',
+      targetGroupArn,
+    });
     throw new Error('Extracted target group name is empty');
   }
 
-  log
-    .info()
-    .str('function', 'parseTGEventAndCreateAlarms')
-    .str('targetGroupArn', targetGroupArn)
-    .str('eventType', eventType)
-    .msg('Finished processing target group event');
+  log.info('Finished processing target group event', {
+    function: 'parseTGEventAndCreateAlarms',
+    targetGroupArn,
+    eventType,
+  });
 
   /**
    * initialize alarm create/modification if a TG is created or a Tg tag is changed
@@ -300,11 +280,10 @@ export async function parseTGEventAndCreateAlarms(event: any): Promise<{
     targetGroupArn &&
     (eventType === 'Create' || eventType === 'Target Group TagChange')
   ) {
-    log
-      .info()
-      .str('function', 'parseTGEventAndCreateAlarms')
-      .str('targetGroupArn', targetGroupArn)
-      .msg('Starting to manage target group alarms');
+    log.info('Starting to manage target group alarms', {
+      function: 'parseTGEventAndCreateAlarms',
+      targetGroupArn,
+    });
     await manageTGAlarms(targetGroupName, loadBalancerName, tags);
   }
 

@@ -72,10 +72,13 @@ describe('ERROR_LOG_PATTERN', () => {
 
   test.each([
     [
-      'a handler error (pino level 50)',
-      '{"level":50,"time":1,"svc":"AutoAlarm","name":"main-handler","msg":"Error deleting RDS alarms"}',
+      'a handler error',
+      '{"time":"2026-01-01T00:00:00.000Z","level":"ERROR","message":"Error deleting RDS alarms","type":"AutoAlarm.main-handler"}',
     ],
-    ['a handler fatal (pino level 60)', '{"level":60,"time":1,"msg":"fatal"}'],
+    [
+      'a handler fatal',
+      '{"time":"2026-01-01T00:00:00.000Z","level":"FATAL","message":"Failed to reset alarm","type":"AutoAlarm.realarm-consumer"}',
+    ],
     [
       'an uncaught exception reported by the Lambda runtime',
       '{"timestamp":"2026-01-01T00:00:00Z","level":"ERROR","requestId":"r","message":{"errorType":"TypeError"}}',
@@ -92,11 +95,11 @@ describe('ERROR_LOG_PATTERN', () => {
   test.each([
     [
       'a handler info line that mentions error counts',
-      '{"level":30,"time":1,"svc":"AutoAlarm","name":"realarm-producer","throttlingErrors":0,"totalErrors":0,"msg":"API call metrics summary"}',
+      '{"time":"2026-01-01T00:00:00.000Z","level":"INFO","message":"API call metrics summary","type":"AutoAlarm.realarm-producer","throttlingErrors":0,"totalErrors":0}',
     ],
     [
       'a handler warning',
-      '{"level":40,"time":1,"msg":"Error message found in record body"}',
+      '{"time":"2026-01-01T00:00:00.000Z","level":"WARN","message":"Error message found in record body","type":"AutoAlarm.main-handler"}',
     ],
     [
       'a platform report',

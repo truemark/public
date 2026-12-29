@@ -2,7 +2,7 @@ import {
   CloudFrontClient,
   ListTagsForResourceCommand,
 } from '@aws-sdk/client-cloudfront';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import {CLOUDFRONT_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
@@ -12,7 +12,7 @@ import {
 } from '../alarm-configs/utils/index.mjs';
 import type {Tag} from '../types/index.mjs';
 
-const log: logging.Logger = logging.getLogger('cloudfront-modules');
+const log = getLogger(['AutoAlarm', 'cloudfront-modules']);
 const region = process.env.AWS_REGION;
 const retryStrategy = new ConfiguredRetryStrategy(20);
 const cloudFrontClient: CloudFrontClient = new CloudFrontClient({
@@ -65,11 +65,10 @@ export async function manageInactiveCloudFrontAlarms(
   try {
     await deleteExistingAlarms('CF', distributionId, metricConfigs);
   } catch (e) {
-    log
-      .error()
-      .str('function', 'manageInactiveCloudFrontAlarms')
-      .err(e)
-      .msg(`Error deleting CloudFront alarms: ${e}`);
+    log.error('Error deleting CloudFront alarms', {
+      function: 'manageInactiveCloudFrontAlarms',
+      err: e,
+    });
     // Rethrow so the caller fails the record and SQS retries the deletion.
     // Returning here acknowledges the event and leaves the alarms behind.
     throw new Error(`Error deleting CloudFront alarms: ${e}`);
@@ -97,13 +96,12 @@ export async function parseCloudFrontEventAndCreateAlarms(event: any): Promise<{
       distributionArn = event.resources[0];
       eventType = 'TagChange';
       tags = event.detail.tags || {};
-      log
-        .info()
-        .str('function', 'parseCloudFrontEventAndCreateAlarms')
-        .str('eventType', 'TagChange')
-        .str('distributionArn', distributionArn)
-        .str('changedTags', JSON.stringify(event.detail['changed-tag-keys']))
-        .msg('Processing Tag Change event');
+      log.info('Processing Tag Change event', {
+        function: 'parseCloudFrontEventAndCreateAlarms',
+        eventType: 'TagChange',
+        distributionArn,
+        changedTags: JSON.stringify(event.detail['changed-tag-keys']),
+      });
       break;
 
     case 'AWS API Call via CloudTrail':
@@ -111,27 +109,24 @@ export async function parseCloudFrontEventAndCreateAlarms(event: any): Promise<{
         case 'CreateDistribution':
           distributionArn = event.detail.responseElements?.distribution?.aRN;
           eventType = 'Create';
-          log
-            .info()
-            .str('function', 'parseCloudFrontEventAndCreateAlarms')
-            .str('eventType', 'Create')
-            .str('distributionArn', distributionArn)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing CreateDistribution event');
+          log.info('Processing CreateDistribution event', {
+            function: 'parseCloudFrontEventAndCreateAlarms',
+            eventType: 'Create',
+            distributionArn,
+            requestId: event.detail.requestID,
+          });
           if (distributionArn) {
             tags = await fetchCloudFrontTags(distributionArn);
-            log
-              .info()
-              .str('function', 'parseCloudFrontEventAndCreateAlarms')
-              .str('distributionArn', distributionArn)
-              .str('tags', JSON.stringify(tags))
-              .msg('Fetched tags for new CreateDistribution event');
+            log.info('Fetched tags for new CreateDistribution event', {
+              function: 'parseCloudFrontEventAndCreateAlarms',
+              distributionArn,
+              tags: JSON.stringify(tags),
+            });
           } else {
-            log
-              .warn()
-              .str('function', 'parseCloudFrontEventAndCreateAlarms')
-              .str('eventType', 'Create')
-              .msg('Distribution ARN not found in CreateDistribution event');
+            log.warn('Distribution ARN not found in CreateDistribution event', {
+              function: 'parseCloudFrontEventAndCreateAlarms',
+              eventType: 'Create',
+            });
           }
           break;
 
@@ -140,31 +135,28 @@ export async function parseCloudFrontEventAndCreateAlarms(event: any): Promise<{
           // the distribution ID from the request parameters directly.
           distributionId = event.detail.requestParameters?.id;
           eventType = 'Delete';
-          log
-            .info()
-            .str('function', 'parseCloudFrontEventAndCreateAlarms')
-            .str('eventType', 'Delete')
-            .str('distributionId', distributionId)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing DeleteDistribution event');
+          log.info('Processing DeleteDistribution event', {
+            function: 'parseCloudFrontEventAndCreateAlarms',
+            eventType: 'Delete',
+            distributionId,
+            requestId: event.detail.requestID,
+          });
           break;
 
         default:
-          log
-            .warn()
-            .str('function', 'parseCloudFrontEventAndCreateAlarms')
-            .str('eventName', event.detail.eventName)
-            .str('requestId', event.detail.requestID)
-            .msg('Unexpected CloudTrail event type');
+          log.warn('Unexpected CloudTrail event type', {
+            function: 'parseCloudFrontEventAndCreateAlarms',
+            eventName: event.detail.eventName,
+            requestId: event.detail.requestID,
+          });
       }
       break;
 
     default:
-      log
-        .warn()
-        .str('function', 'parseCloudFrontEventAndCreateAlarms')
-        .str('detail-type', event['detail-type'])
-        .msg('Unexpected event type');
+      log.warn('Unexpected event type', {
+        function: 'parseCloudFrontEventAndCreateAlarms',
+        'detail-type': event['detail-type'],
+      });
   }
 
   // Extract the distribution ID from the ARN (Delete events set it directly
@@ -173,42 +165,39 @@ export async function parseCloudFrontEventAndCreateAlarms(event: any): Promise<{
     distributionId = extractDistributionIdFromArn(distributionArn ?? '');
   }
   if (!distributionId) {
-    log
-      .error()
-      .str('function', 'parseCloudFrontEventAndCreateAlarms')
-      .str('distributionArn', distributionArn)
-      .str('eventType', eventType)
-      .msg(
-        'Resolved CloudFront distribution ID is empty. Aborting alarm management.',
-      );
+    log.error(
+      'Resolved CloudFront distribution ID is empty. Aborting alarm management.',
+      {
+        function: 'parseCloudFrontEventAndCreateAlarms',
+        distributionArn,
+        eventType,
+      },
+    );
     throw new Error(
       'Resolved CloudFront distribution ID is empty. Aborting alarm management.',
     );
   }
 
-  log
-    .info()
-    .str('function', 'parseCloudFrontEventAndCreateAlarms')
-    .str('distributionArn', distributionArn)
-    .str('eventType', eventType)
-    .msg('Finished processing CloudFront event');
+  log.info('Finished processing CloudFront event', {
+    function: 'parseCloudFrontEventAndCreateAlarms',
+    distributionArn,
+    eventType,
+  });
 
   if (
     distributionArn &&
     (eventType === 'Create' || eventType === 'TagChange')
   ) {
-    log
-      .info()
-      .str('function', 'parseCloudFrontEventAndCreateAlarms')
-      .str('distributionArn', distributionArn)
-      .msg('Starting to manage CloudFront alarms');
+    log.info('Starting to manage CloudFront alarms', {
+      function: 'parseCloudFrontEventAndCreateAlarms',
+      distributionArn,
+    });
     await manageCloudFrontAlarms(distributionId, tags); // Use distributionId
   } else if (eventType === 'Delete') {
-    log
-      .info()
-      .str('function', 'parseCloudFrontEventAndCreateAlarms')
-      .str('distributionArn', distributionArn)
-      .msg('Starting to manage inactive CloudFront alarms');
+    log.info('Starting to manage inactive CloudFront alarms', {
+      function: 'parseCloudFrontEventAndCreateAlarms',
+      distributionArn,
+    });
     await manageInactiveCloudFrontAlarms(distributionId); // Use distributionId
   }
 

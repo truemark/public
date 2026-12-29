@@ -1,5 +1,5 @@
 import {ListTagsCommand, OpenSearchClient} from '@aws-sdk/client-opensearch';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import {OPENSEARCH_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
@@ -9,7 +9,7 @@ import {
 } from '../alarm-configs/utils/index.mjs';
 import type {Tag} from '../types/index.mjs';
 
-const log: logging.Logger = logging.getLogger('opensearch-modules');
+const log = getLogger(['AutoAlarm', 'opensearch-modules']);
 const region = process.env.AWS_REGION;
 const retryStrategy = new ConfiguredRetryStrategy(20);
 const openSearchClient: OpenSearchClient = new OpenSearchClient({
@@ -58,7 +58,7 @@ export async function manageInactiveOpenSearchAlarms(domainName: string) {
   try {
     await deleteExistingAlarms('OS', domainName, metricConfigs);
   } catch (e) {
-    log.error().err(e).msg(`Error deleting OpenSearch alarms: ${e}`);
+    log.error('Error deleting OpenSearch alarms', {err: e});
     throw new Error(`Error deleting OpenSearch alarms: ${e}`);
   }
 }
@@ -91,13 +91,12 @@ export async function parseOSEventAndCreateAlarms(event: any): Promise<{
       domainArn = event.resources[0];
       eventType = 'Domain TagChange';
       tags = event.detail.tags || {};
-      log
-        .info()
-        .str('function', 'parseOSEventAndCreateAlarms')
-        .str('eventType', eventType)
-        .str('domainArn', domainArn)
-        .str('changedTags', JSON.stringify(event.detail['changed-tag-keys']))
-        .msg('Processing Tag Change event');
+      log.info('Processing Tag Change event', {
+        function: 'parseOSEventAndCreateAlarms',
+        eventType,
+        domainArn,
+        changedTags: JSON.stringify(event.detail['changed-tag-keys']),
+      });
       break;
 
     case 'AWS API Call via CloudTrail':
@@ -106,11 +105,10 @@ export async function parseOSEventAndCreateAlarms(event: any): Promise<{
           // A failed call (AccessDenied, etc.) created nothing and carries no
           // ARN. Skip it so the record is not retried into the failed queue.
           if (event.detail.errorCode) {
-            log
-              .info()
-              .str('function', 'parseOSEventAndCreateAlarms')
-              .str('errorCode', event.detail.errorCode)
-              .msg('Skipping failed CreateDomain event');
+            log.info('Skipping failed CreateDomain event', {
+              function: 'parseOSEventAndCreateAlarms',
+              errorCode: event.detail.errorCode,
+            });
             return {domainArn, accountID: '', eventType, tags};
           }
           // CloudTrail records the response's DomainStatus.ARN as
@@ -120,27 +118,24 @@ export async function parseOSEventAndCreateAlarms(event: any): Promise<{
             event.detail.responseElements?.domainStatus?.aRN ??
             event.detail.responseElements?.domain?.arn;
           eventType = 'Create';
-          log
-            .info()
-            .str('function', 'parseOSEventAndCreateAlarms')
-            .str('eventType', 'Create')
-            .str('domainArn', domainArn)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing CreateDomain event');
+          log.info('Processing CreateDomain event', {
+            function: 'parseOSEventAndCreateAlarms',
+            eventType: 'Create',
+            domainArn,
+            requestId: event.detail.requestID,
+          });
           if (domainArn) {
             tags = await fetchOpenSearchTags(domainArn);
-            log
-              .info()
-              .str('function', 'parseOSEventAndCreateAlarms')
-              .str('domainArn', domainArn)
-              .str('tags', JSON.stringify(tags))
-              .msg('Fetched tags for new domain');
+            log.info('Fetched tags for new domain', {
+              function: 'parseOSEventAndCreateAlarms',
+              domainArn,
+              tags: JSON.stringify(tags),
+            });
           } else {
-            log
-              .warn()
-              .str('function', 'parseOSEventAndCreateAlarms')
-              .str('eventType', 'Create')
-              .msg('DomainArn not found in CreateDomain event');
+            log.warn('DomainArn not found in CreateDomain event', {
+              function: 'parseOSEventAndCreateAlarms',
+              eventType: 'Create',
+            });
           }
           break;
 
@@ -149,31 +144,28 @@ export async function parseOSEventAndCreateAlarms(event: any): Promise<{
           // The domain name is the alarm key and CloudWatch dimension value.
           domainName = event.detail.requestParameters?.domainName;
           eventType = 'Delete';
-          log
-            .info()
-            .str('function', 'parseOSEventAndCreateAlarms')
-            .str('eventType', 'Delete')
-            .str('domainName', domainName)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing DeleteDomain event');
+          log.info('Processing DeleteDomain event', {
+            function: 'parseOSEventAndCreateAlarms',
+            eventType: 'Delete',
+            domainName,
+            requestId: event.detail.requestID,
+          });
           break;
 
         default:
-          log
-            .warn()
-            .str('function', 'parseOSEventAndCreateAlarms')
-            .str('eventName', event.detail.eventName)
-            .str('requestId', event.detail.requestID)
-            .msg('Unexpected CloudTrail event type');
+          log.warn('Unexpected CloudTrail event type', {
+            function: 'parseOSEventAndCreateAlarms',
+            eventName: event.detail.eventName,
+            requestId: event.detail.requestID,
+          });
       }
       break;
 
     default:
-      log
-        .warn()
-        .str('function', 'parseOSEventAndCreateAlarms')
-        .str('detail-type', event['detail-type'])
-        .msg('Unexpected event type');
+      log.warn('Unexpected event type', {
+        function: 'parseOSEventAndCreateAlarms',
+        'detail-type': event['detail-type'],
+      });
   }
 
   // Delete events set the domain name directly from the request parameters;
@@ -188,42 +180,35 @@ export async function parseOSEventAndCreateAlarms(event: any): Promise<{
     event.detail?.recipientAccountId ||
     extractAccountIdFromArn(domainArn ?? '');
   if (!domainName) {
-    log
-      .error()
-      .str('function', 'parseOSEventAndCreateAlarms')
-      .str('domainArn', domainArn)
-      .str('eventType', eventType)
-      .msg(
-        'Resolved OpenSearch domain name is empty. Aborting alarm management.',
-      );
+    log.error(
+      'Resolved OpenSearch domain name is empty. Aborting alarm management.',
+      {function: 'parseOSEventAndCreateAlarms', domainArn, eventType},
+    );
     throw new Error(
       'Resolved OpenSearch domain name is empty. Aborting alarm management.',
     );
   }
 
-  log
-    .info()
-    .str('function', 'parseOSEventAndCreateAlarms')
-    .str('domainArn', domainArn)
-    .str('eventType', eventType)
-    .msg('Finished processing domain event');
+  log.info('Finished processing domain event', {
+    function: 'parseOSEventAndCreateAlarms',
+    domainArn,
+    eventType,
+  });
 
   if (
     domainArn &&
     (eventType === 'Create' || eventType === 'Domain TagChange')
   ) {
-    log
-      .info()
-      .str('function', 'parseOSEventAndCreateAlarms')
-      .str('domainArn', domainArn)
-      .msg('Starting to manage domain alarms');
+    log.info('Starting to manage domain alarms', {
+      function: 'parseOSEventAndCreateAlarms',
+      domainArn,
+    });
     await manageOpenSearchAlarms(domainName, accountID, tags);
   } else if (eventType === 'Delete') {
-    log
-      .info()
-      .str('function', 'parseOSEventAndCreateAlarms')
-      .str('domainArn', domainArn)
-      .msg('Starting to manage inactive domain alarms');
+    log.info('Starting to manage inactive domain alarms', {
+      function: 'parseOSEventAndCreateAlarms',
+      domainArn,
+    });
     await manageInactiveOpenSearchAlarms(domainName);
   }
 

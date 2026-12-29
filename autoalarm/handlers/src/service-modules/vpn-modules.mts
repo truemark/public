@@ -1,5 +1,5 @@
 import {DescribeTagsCommand, EC2Client} from '@aws-sdk/client-ec2';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import {VPN_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
@@ -9,7 +9,7 @@ import {
 } from '../alarm-configs/utils/index.mjs';
 import type {Tag} from '../types/index.mjs';
 
-const log: logging.Logger = logging.getLogger('vpn-modules');
+const log = getLogger(['AutoAlarm', 'vpn-modules']);
 const region = process.env.AWS_REGION;
 const retryStrategy = new ConfiguredRetryStrategy(20);
 const ec2Client: EC2Client = new EC2Client({
@@ -54,11 +54,10 @@ export async function manageInactiveVpnAlarms(vpnId: string): Promise<void> {
   try {
     await deleteExistingAlarms('VPN', vpnId, metricConfigs);
   } catch (e) {
-    log
-      .error()
-      .str('function', 'manageInactiveVpnAlarms')
-      .err(e)
-      .msg(`Error deleting VPN alarms: ${e}`);
+    log.error('Error deleting VPN alarms', {
+      function: 'manageInactiveVpnAlarms',
+      err: e,
+    });
     // Rethrow so the caller fails the record and SQS retries the deletion.
     // Returning here acknowledges the event and leaves the alarms behind.
     throw new Error(`Error deleting VPN alarms: ${e}`);
@@ -81,13 +80,12 @@ export async function parseVpnEventAndCreateAlarms(event: any): Promise<{
       vpnId = event.resources[0]?.split('/').pop() || '';
       eventType = 'TagChange';
       tags = event.detail.tags || {};
-      log
-        .info()
-        .str('function', 'parseVpnEventAndCreateAlarms')
-        .str('eventType', 'TagChange')
-        .str('vpnId', vpnId)
-        .str('changedTags', JSON.stringify(event.detail['changed-tag-keys']))
-        .msg('Processing Tag Change event');
+      log.info('Processing Tag Change event', {
+        function: 'parseVpnEventAndCreateAlarms',
+        eventType: 'TagChange',
+        vpnId,
+        changedTags: JSON.stringify(event.detail['changed-tag-keys']),
+      });
       break;
 
     case 'AWS API Call via CloudTrail':
@@ -95,93 +93,81 @@ export async function parseVpnEventAndCreateAlarms(event: any): Promise<{
         case 'CreateVpnConnection':
           vpnId = event.detail.responseElements?.vpnConnection?.vpnConnectionId;
           eventType = 'Create';
-          log
-            .info()
-            .str('function', 'parseVpnEventAndCreateAlarms')
-            .str('eventType', 'Create')
-            .str('vpnId', vpnId)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing CreateVpnConnection event');
+          log.info('Processing CreateVpnConnection event', {
+            function: 'parseVpnEventAndCreateAlarms',
+            eventType: 'Create',
+            vpnId,
+            requestId: event.detail.requestID,
+          });
           if (vpnId) {
             tags = await fetchVpnTags(vpnId);
-            log
-              .info()
-              .str('function', 'parseVpnEventAndCreateAlarms')
-              .str('vpnId', vpnId)
-              .str('tags', JSON.stringify(tags))
-              .msg('Fetched tags for new CreateVpnConnection event');
+            log.info('Fetched tags for new CreateVpnConnection event', {
+              function: 'parseVpnEventAndCreateAlarms',
+              vpnId,
+              tags: JSON.stringify(tags),
+            });
           } else {
-            log
-              .warn()
-              .str('function', 'parseVpnEventAndCreateAlarms')
-              .str('eventType', 'Create')
-              .msg('vpnId not found in CreateVPNConnection event');
+            log.warn('vpnId not found in CreateVPNConnection event', {
+              function: 'parseVpnEventAndCreateAlarms',
+              eventType: 'Create',
+            });
           }
           break;
 
         case 'DeleteVpnConnection':
           vpnId = event.detail.requestParameters?.vpnConnectionId;
           eventType = 'Delete';
-          log
-            .info()
-            .str('function', 'parseVpnEventAndCreateAlarms')
-            .str('eventType', 'Delete')
-            .str('vpnId', vpnId)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing DeleteVpnConnection event');
+          log.info('Processing DeleteVpnConnection event', {
+            function: 'parseVpnEventAndCreateAlarms',
+            eventType: 'Delete',
+            vpnId,
+            requestId: event.detail.requestID,
+          });
           break;
 
         default:
-          log
-            .warn()
-            .str('function', 'parseVpnEventAndCreateAlarms')
-            .str('eventName', event.detail.eventName)
-            .str('requestId', event.detail.requestID)
-            .msg('Unexpected CloudTrail event type');
+          log.warn('Unexpected CloudTrail event type', {
+            function: 'parseVpnEventAndCreateAlarms',
+            eventName: event.detail.eventName,
+            requestId: event.detail.requestID,
+          });
       }
       break;
 
     default:
-      log
-        .warn()
-        .str('function', 'parseVpnEventAndCreateAlarms')
-        .str('detail-type', event['detail-type'])
-        .msg('Unexpected event type');
+      log.warn('Unexpected event type', {
+        function: 'parseVpnEventAndCreateAlarms',
+        'detail-type': event['detail-type'],
+      });
   }
 
   if (!vpnId) {
-    log
-      .error()
-      .str('function', 'parseVpnEventAndCreateAlarms')
-      .str('vpnId', vpnId)
-      .msg(
-        'Could not resolve VPN identifier from event. Failing record to avoid managing alarms with an empty identifier',
-      );
+    log.error(
+      'Could not resolve VPN identifier from event. Failing record to avoid managing alarms with an empty identifier',
+      {function: 'parseVpnEventAndCreateAlarms', vpnId},
+    );
     throw new Error(
       'Could not resolve VPN identifier from event. Cannot manage alarms with an empty identifier',
     );
   }
 
-  log
-    .info()
-    .str('function', 'parseVpnEventAndCreateAlarms')
-    .str('vpnId', vpnId)
-    .str('eventType', eventType)
-    .msg('Finished processing VPN event');
+  log.info('Finished processing VPN event', {
+    function: 'parseVpnEventAndCreateAlarms',
+    vpnId,
+    eventType,
+  });
 
   if (vpnId && (eventType === 'Create' || eventType === 'TagChange')) {
-    log
-      .info()
-      .str('function', 'parseVpnEventAndCreateAlarms')
-      .str('vpnId', vpnId)
-      .msg('Starting to manage VPN alarms');
+    log.info('Starting to manage VPN alarms', {
+      function: 'parseVpnEventAndCreateAlarms',
+      vpnId,
+    });
     await manageVpnAlarms(vpnId, tags);
   } else if (eventType === 'Delete') {
-    log
-      .info()
-      .str('function', 'parseVpnEventAndCreateAlarms')
-      .str('vpnId', vpnId)
-      .msg('Starting to manage inactive VPN alarms');
+    log.info('Starting to manage inactive VPN alarms', {
+      function: 'parseVpnEventAndCreateAlarms',
+      vpnId,
+    });
     await manageInactiveVpnAlarms(vpnId);
   }
 

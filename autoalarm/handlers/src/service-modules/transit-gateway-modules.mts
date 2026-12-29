@@ -1,5 +1,5 @@
 import {DescribeTagsCommand, EC2Client} from '@aws-sdk/client-ec2';
-import * as logging from '@nr1e/logging';
+import {getLogger} from '@nr1e/logging';
 import {ConfiguredRetryStrategy} from '@smithy/util-retry';
 import {TRANSIT_GATEWAY_CONFIGS} from '../alarm-configs/_index.mjs';
 import {
@@ -9,7 +9,7 @@ import {
 } from '../alarm-configs/utils/index.mjs';
 import type {Tag} from '../types/index.mjs';
 
-const log: logging.Logger = logging.getLogger('transit-gateway-modules');
+const log = getLogger(['AutoAlarm', 'transit-gateway-modules']);
 const region = process.env.AWS_REGION;
 const retryStrategy = new ConfiguredRetryStrategy(20);
 const ec2Client: EC2Client = new EC2Client({
@@ -59,11 +59,10 @@ export async function manageInactiveTransitGatewayAlarms(
   try {
     await deleteExistingAlarms('TGW', transitGatewayId, metricConfigs);
   } catch (e) {
-    log
-      .error()
-      .str('function', 'manageInactiveTransitGatewayAlarms')
-      .err(e)
-      .msg(`Error deleting Transit Gateway alarms: ${e}`);
+    log.error('Error deleting Transit Gateway alarms', {
+      function: 'manageInactiveTransitGatewayAlarms',
+      err: e,
+    });
     // Rethrow so the caller fails the record and SQS retries the deletion.
     // Returning here acknowledges the event and leaves the alarms behind.
     throw new Error(`Error deleting Transit Gateway alarms: ${e}`);
@@ -92,13 +91,12 @@ export async function parseTransitGatewayEventAndCreateAlarms(
       transitGatewayId = event.resources[0];
       eventType = 'TagChange';
       tags = event.detail.tags || {};
-      log
-        .info()
-        .str('function', 'parseTransitGatewayEventAndCreateAlarms')
-        .str('eventType', 'TagChange')
-        .str('transitGatewayId', transitGatewayId)
-        .str('changedTags', JSON.stringify(event.detail['changed-tag-keys']))
-        .msg('Processing Tag Change event');
+      log.info('Processing Tag Change event', {
+        function: 'parseTransitGatewayEventAndCreateAlarms',
+        eventType: 'TagChange',
+        transitGatewayId,
+        changedTags: JSON.stringify(event.detail['changed-tag-keys']),
+      });
       break;
 
     case 'AWS API Call via CloudTrail':
@@ -112,27 +110,27 @@ export async function parseTransitGatewayEventAndCreateAlarms(
               ?.transitGateway?.transitGatewayId ??
             event.detail.responseElements?.transitGateway?.transitGatewayId;
           eventType = 'Create';
-          log
-            .info()
-            .str('function', 'parseTransitGatewayEventAndCreateAlarms')
-            .str('eventType', 'Create')
-            .str('transitGatewayId', transitGatewayId)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing CreateTransitGateway event');
+          log.info('Processing CreateTransitGateway event', {
+            function: 'parseTransitGatewayEventAndCreateAlarms',
+            eventType: 'Create',
+            transitGatewayId,
+            requestId: event.detail.requestID,
+          });
           if (transitGatewayId) {
             tags = await fetchTransitGatewayTags(transitGatewayId);
-            log
-              .info()
-              .str('function', 'parseTransitGatewayEventAndCreateAlarms')
-              .str('transitGatewayId', transitGatewayId)
-              .str('tags', JSON.stringify(tags))
-              .msg('Fetched tags for new Transit Gateway');
+            log.info('Fetched tags for new Transit Gateway', {
+              function: 'parseTransitGatewayEventAndCreateAlarms',
+              transitGatewayId,
+              tags: JSON.stringify(tags),
+            });
           } else {
-            log
-              .warn()
-              .str('function', 'parseTransitGatewayEventAndCreateAlarms')
-              .str('eventType', 'Create')
-              .msg('TransitGatewayId not found in CreateTransitGateway event');
+            log.warn(
+              'TransitGatewayId not found in CreateTransitGateway event',
+              {
+                function: 'parseTransitGatewayEventAndCreateAlarms',
+                eventType: 'Create',
+              },
+            );
           }
           break;
 
@@ -145,31 +143,28 @@ export async function parseTransitGatewayEventAndCreateAlarms(
               ?.TransitGatewayId ??
             event.detail.requestParameters?.transitGatewayId;
           eventType = 'Delete';
-          log
-            .info()
-            .str('function', 'parseTransitGatewayEventAndCreateAlarms')
-            .str('eventType', 'Delete')
-            .str('transitGatewayId', transitGatewayId)
-            .str('requestId', event.detail.requestID)
-            .msg('Processing DeleteTransitGateway event');
+          log.info('Processing DeleteTransitGateway event', {
+            function: 'parseTransitGatewayEventAndCreateAlarms',
+            eventType: 'Delete',
+            transitGatewayId,
+            requestId: event.detail.requestID,
+          });
           break;
 
         default:
-          log
-            .warn()
-            .str('function', 'parseTransitGatewayEventAndCreateAlarms')
-            .str('eventName', event.detail.eventName)
-            .str('requestId', event.detail.requestID)
-            .msg('Unexpected CloudTrail event type');
+          log.warn('Unexpected CloudTrail event type', {
+            function: 'parseTransitGatewayEventAndCreateAlarms',
+            eventName: event.detail.eventName,
+            requestId: event.detail.requestID,
+          });
       }
       break;
 
     default:
-      log
-        .warn()
-        .str('function', 'parseTransitGatewayEventAndCreateAlarms')
-        .str('detail-type', event['detail-type'])
-        .msg('Unexpected event type');
+      log.warn('Unexpected event type', {
+        function: 'parseTransitGatewayEventAndCreateAlarms',
+        'detail-type': event['detail-type'],
+      });
   }
 
   // CloudTrail events provide a bare id ('tgw-...') while tag events provide a
@@ -182,40 +177,37 @@ export async function parseTransitGatewayEventAndCreateAlarms(
     // event, or a payload shape we don't parse) must not be thrown — that
     // poison-pills the record into the DLQ on every retry. Alarm management is
     // driven by Tag-Change events anyway, so warn and skip.
-    log
-      .warn()
-      .str('function', 'parseTransitGatewayEventAndCreateAlarms')
-      .str('transitGatewayId', transitGatewayId ?? '')
-      .str('eventType', eventType)
-      .msg(
-        'Could not resolve Transit Gateway identifier from event; skipping alarm management',
-      );
+    log.warn(
+      'Could not resolve Transit Gateway identifier from event; skipping alarm management',
+      {
+        function: 'parseTransitGatewayEventAndCreateAlarms',
+        transitGatewayId: transitGatewayId ?? '',
+        eventType,
+      },
+    );
     return {transitGatewayId: transitGatewayId ?? '', eventType, tags};
   }
 
-  log
-    .info()
-    .str('function', 'parseTransitGatewayEventAndCreateAlarms')
-    .str('transitGatewayId', transitGatewayId)
-    .str('eventType', eventType)
-    .msg('Finished processing Transit Gateway event');
+  log.info('Finished processing Transit Gateway event', {
+    function: 'parseTransitGatewayEventAndCreateAlarms',
+    transitGatewayId,
+    eventType,
+  });
 
   if (
     transitGatewayId &&
     (eventType === 'Create' || eventType === 'TagChange')
   ) {
-    log
-      .info()
-      .str('function', 'parseTransitGatewayEventAndCreateAlarms')
-      .str('transitGatewayId', transitGatewayId)
-      .msg('Starting to manage Transit Gateway alarms');
+    log.info('Starting to manage Transit Gateway alarms', {
+      function: 'parseTransitGatewayEventAndCreateAlarms',
+      transitGatewayId,
+    });
     await manageTransitGatewayAlarms(transitGatewayName, tags);
   } else if (eventType === 'Delete') {
-    log
-      .info()
-      .str('function', 'parseTransitGatewayEventAndCreateAlarms')
-      .str('transitGatewayId', transitGatewayId)
-      .msg('Starting to manage inactive Transit Gateway alarms');
+    log.info('Starting to manage inactive Transit Gateway alarms', {
+      function: 'parseTransitGatewayEventAndCreateAlarms',
+      transitGatewayId,
+    });
     await manageInactiveTransitGatewayAlarms(transitGatewayName);
   }
 

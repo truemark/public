@@ -1,7 +1,6 @@
 import {gunzipSync, gzipSync} from 'node:zlib';
 import {FirehoseClient, PutRecordCommand} from '@aws-sdk/client-firehose';
-import type {Level} from '@nr1e/logging';
-import * as logging from '@nr1e/logging';
+import {getLogger, initialize} from '@nr1e/logging';
 import type {
   FirehoseTransformationEvent,
   FirehoseTransformationResult,
@@ -14,8 +13,14 @@ import {
   isControlMessage,
   unwrapLogEvents,
 } from './cloudwatch-log-envelope.mjs';
+import {parseLogLevel} from './log-level.mjs';
 import {mapToOcsf, type OcsfMapperContext} from './ocsf/ocsf-mapper.mjs';
 import {parseEventClassFromDeliveryStreamName} from './security-lake-delivery-stream-name.mjs';
+
+const loggingInit = initialize({
+  level: parseLogLevel(process.env.LOG_LEVEL || 'warn'),
+});
+const log = getLogger(['AutoLog', 'security-lake-processor']);
 
 const client = new FirehoseClient({});
 
@@ -67,15 +72,7 @@ async function reingest(
 export const handler = async (
   event: FirehoseTransformationEvent,
 ): Promise<FirehoseTransformationResult> => {
-  // This Lambda isn't invoked through main-handler.mts, so unlike
-  // cloudwatch-helper.mts/firehose-helper.mts it can't rely on another
-  // handler having already initialized the logger first.
-  await logging.initialize({
-    svc: 'AutoLog',
-    name: 'security-lake-processor',
-    level: (process.env.LOG_LEVEL as Level) || 'warn',
-  });
-  const log = logging.getLogger('security-lake-processor');
+  await loggingInit;
 
   const deliveryStreamName = event.deliveryStreamArn.split('/').pop() ?? '';
   const eventClass = parseEventClassFromDeliveryStreamName(deliveryStreamName);
@@ -123,11 +120,7 @@ export const handler = async (
         data: Buffer.from(`${lines.join('\n')}\n`).toString('base64'),
       });
     } catch (e) {
-      log
-        .error()
-        .err(e)
-        .str('recordId', recordId)
-        .msg('Failed to process record');
+      log.error('Failed to process record', {err: e, recordId});
       records.push({recordId, result: 'ProcessingFailed', data});
     }
   }
