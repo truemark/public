@@ -58,3 +58,27 @@ test('Test CdkPipeline pnpm synth uses lockfile CLI without release-age cooldown
     );
   }
 });
+
+test('Test CdkPipeline yarn requires commands', () => {
+  const props = {
+    keyArn:
+      'arn:aws:kms:us-east-2:000000000000:key/00000000-0000-0000-0000-000000000000',
+    connectionArn:
+      'arn:aws:codestar-connections:us-east-2:000000000000:connection/00000000-0000-0000-0000-000000000000',
+    repository: 'SomeOwner/SomeRepo',
+    branch: 'SomeBranch',
+    packageManager: NodePackageManager.YARN,
+  };
+  expect(() => new CdkPipeline(HelperTest.stack(), 'Test', props)).toThrow(
+    'Set the commands property to use yarn',
+  );
+
+  const stack = HelperTest.stack();
+  new CdkPipeline(stack, 'Test', {
+    ...props,
+    commands: ['yarn install --immutable', 'yarn cdk synth'],
+  });
+  const template = JSON.stringify(Template.fromStack(stack).toJSON());
+  expect(template).toContain('yarn install --immutable');
+  expect(template).not.toContain('npm ci');
+});
