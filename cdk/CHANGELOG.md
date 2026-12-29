@@ -1,5 +1,12 @@
 # TrueMark CDK Library Changelog
 
+## 3.1.1
+
+### Patch Changes
+
+- b3a4492: Add npm `keywords` so [Construct Hub](https://constructs.dev) lists the package, and point
+  `repository.directory` at `cdk/` so its source link lands on the package instead of the repository root.
+
 ## 3.1.0
 
 ### Minor Changes
