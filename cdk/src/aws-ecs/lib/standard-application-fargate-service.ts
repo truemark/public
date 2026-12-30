@@ -90,14 +90,6 @@ export interface StandardApplicationFargateServiceProps
   readonly healthCheckInterval?: Duration;
 
   /**
-   * The period of time, in seconds, that the Amazon ECS service scheduler ignores unhealthy
-   * Elastic Load Balancing target health checks after a task has first started.
-   *
-   * @default - defaults to 60 seconds
-   */
-  readonly healthCheckGracePeriod?: Duration;
-
-  /**
    * The ping path destination where Elastic Load Balancing sends health check requests.
    *
    * @default - /health

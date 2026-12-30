@@ -290,8 +290,11 @@ export interface StandardFargateServiceProps extends ExtendedConstructProps {
 
   /**
    * The period of time, in seconds, that the Amazon ECS service scheduler ignores unhealthy
-   * Elastic Load Balancing target health checks after a task has first started. Do not use this
-   * property unless you are working with an Application Load Balancer. Default is undefined.
+   * Elastic Load Balancing target health checks after a task has first started. Only applies to
+   * services behind a load balancer.
+   *
+   * @default - 60 seconds for StandardApplicationFargateService. Otherwise 60 seconds if at least
+   * one load balancer is in use, and unset if not.
    */
   readonly healthCheckGracePeriod?: Duration;
 
