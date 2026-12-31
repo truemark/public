@@ -19,6 +19,7 @@ git commit
 pnpx @changesets/cli version --snapshot snapshot
 pnpm -r build
 pnpm -r test
+(cd cdk && npm pkg delete jsii)   # keeps the snapshot off Construct Hub
 pnpx @changesets/cli publish --tag snapshot --no-git-tag
 git reset --hard HEAD
 ```
