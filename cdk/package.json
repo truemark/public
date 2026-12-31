@@ -1,7 +1,7 @@
 {
   "name": "truemark-cdk-lib",
   "description": "AWS CDK constructs created by TrueMark",
-  "version": "3.1.2",
+  "version": "3.1.3",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "typesVersions": {
