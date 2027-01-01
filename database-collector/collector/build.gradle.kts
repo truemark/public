@@ -27,7 +27,7 @@ dependencies {
     implementation("com.amazonaws:aws-lambda-java-core:1.4.1")
     implementation("org.crac:crac:1.5.0")
 
-    implementation(platform("software.amazon.awssdk:bom:2.61.7"))
+    implementation(platform("software.amazon.awssdk:bom:2.61.8"))
     implementation("software.amazon.awssdk:secretsmanager")
     // Only used to sign IAM database authentication tokens, which makes no API call.
     implementation("software.amazon.awssdk:rds")
