@@ -154,7 +154,9 @@ job failing while 20 and 22 pass.
    package, because those files belong to no package and the filters would match nothing.
 3. `changesets publish --tag snapshot --no-git-tag` — publishes a throwaway prerelease under the
    `snapshot` dist-tag so the PR's build can be installed and tried out. Packages the changesets do
-   not name keep their release version and are skipped.
+   not name keep their release version and are skipped. The `jsii` key is removed from each
+   snapshot's `package.json` first, so [Construct Hub](https://constructs.dev) does not list
+   snapshots; the `.jsii` assembly still ships in the tarball.
 
 Snapshot publishing is skipped for Dependabot PRs and for PRs from forks, which GitHub gives no
 secrets. Fork PRs still build and test.
@@ -187,6 +189,7 @@ git commit
 pnpx @changesets/cli version --snapshot snapshot
 pnpm -r build
 pnpm -r test
+(cd cdk && npm pkg delete jsii)   # keeps the snapshot off Construct Hub
 pnpx @changesets/cli publish --tag snapshot --no-git-tag
 git reset --hard HEAD
 ```
