@@ -315,6 +315,15 @@ export interface CdkPipelineProps {
    * Indicates whether to rerun the AWS CodePipeline pipeline after you update it. Default is false.
    */
   readonly restartExecutionOnUpdate?: boolean;
+
+  /**
+   * Deploy each stack by creating a CloudFormation change set and then executing
+   * it. Set to false to deploy each stack in a single pipeline action, which is
+   * faster but leaves no change set to review before it is applied.
+   *
+   * @default true
+   */
+  readonly useChangeSets?: boolean;
 }
 
 /**
@@ -471,6 +480,7 @@ export class CdkPipeline extends Construct {
         props.dockerEnabledForSelfMutation ??
         !(props.computeType?.includes('LAMBDA') ?? false),
       publishAssetsInParallel: props.publishAssetsInParallel ?? false,
+      useChangeSets: props.useChangeSets ?? true,
       synth: new ShellStep('Synth', {
         primaryOutputDirectory: `${cdkDirectory}/cdk.out`,
         input,
