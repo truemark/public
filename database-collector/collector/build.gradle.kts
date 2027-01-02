@@ -111,7 +111,7 @@ configurations[local.implementationConfigurationName].extendsFrom(configurations
 configurations[local.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
 dependencies {
     // Matches the slf4j-api the AWS SDK brings in; silences its "no logger" warning.
-    "localRuntimeOnly"("org.slf4j:slf4j-nop:1.7.36")
+    "localRuntimeOnly"("org.slf4j:slf4j-nop:2.0.20")
 }
 
 val runLocal by tasks.registering(JavaExec::class) {
