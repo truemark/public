@@ -1,5 +1,11 @@
 # TrueMark CDK Library Changelog
 
+## 3.2.0
+
+### Minor Changes
+
+- 52b7e14: Add `useChangeSets` to `CdkPipeline`. Set it to `false` to deploy each stack in a single pipeline action instead of creating a CloudFormation change set and then executing it. The default is `true`, so existing pipelines do not change.
+
 ## 3.1.3
 
 ### Patch Changes
